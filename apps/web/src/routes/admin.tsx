@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
-import { doc, collection, getDocs, setDoc } from 'firebase/firestore';
+import { doc, collection, getDoc, getDocs, setDoc } from 'firebase/firestore';
 import { ImagePlus, LogIn, LogOut, LoaderCircle, PackageCheck } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { CATEGORIES } from '@/constants/store';
