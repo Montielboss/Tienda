@@ -53,6 +53,7 @@ export interface ProductListItem {
   purchasable: boolean;
   type: { value: string };
   ribbon_text?: string;
+  category?: string;
   order: number;
 }
 
@@ -245,6 +246,7 @@ function normalizeProduct(id: string, value: unknown): Product {
   }
 
   const image = firstText(data, "image", "image_url", "imagen") ?? null;
+  const category = firstText(data, "category", "categoria");
   const currencyInfo = normalizeCurrencyInfo(data.currency_info, firstText(data, "currency") ?? "MXN");
   const currency = firstText(data, "currency") ?? currencyInfo.code;
   const description = firstText(data, "description", "descripcion") ?? "";
@@ -268,6 +270,7 @@ function normalizeProduct(id: string, value: unknown): Product {
     title,
     url_handle: urlHandle,
     ...(image ? { image } : {}),
+    ...(category ? { category } : {}),
     price_in_cents: priceInCents,
     price_formatted: text(data.price_formatted) ?? formatCurrency(priceInCents, currencyInfo),
     currency_info: currencyInfo,
