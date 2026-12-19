@@ -47,6 +47,7 @@ export function clientLoader({ request }: Route.ClientLoaderArgs) {
     const origin = typeof window !== 'undefined' ? window.location.origin : new URL(request.url).origin;
     return { origin };
 }
+clientLoader.hydrate = true as const;
 
 export function Layout({ children }: { children: React.ReactNode }) {
     return (
