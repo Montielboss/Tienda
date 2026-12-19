@@ -7,6 +7,8 @@ import {
     Scripts,
     ScrollRestoration,
 } from 'react-router';
+import { useEffect } from 'react';
+import { doc, onSnapshot } from 'firebase/firestore';
 import type { Route } from './+types/root';
 import stylesheet from '@/index.css?url';
 import { aiReadinessEnabled } from 'virtual:horizons-ai-readiness';
@@ -15,6 +17,8 @@ import { CartProvider } from '@/hooks/use-ecommerce-cart';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { CookieBanner } from '@/components/cookie-banner';
+import { db } from '@/lib/firebase';
+import { applyColorPalette, DEFAULT_COLOR_PALETTE, normalizeColorPalette } from '@/lib/color-palette';
 
 export const links: Route.LinksFunction = () => [
     { rel: 'stylesheet', href: stylesheet, precedence: 'default' },
@@ -66,7 +70,19 @@ export function Layout({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
-    return <><SiteHeader /><Outlet /><SiteFooter /></>;
+    return <><SitePaletteSync /><SiteHeader /><Outlet /><SiteFooter /></>;
+}
+
+function SitePaletteSync() {
+    useEffect(() => onSnapshot(
+        doc(db, 'settings', 'theme'),
+        snapshot => applyColorPalette(snapshot.exists()
+            ? normalizeColorPalette(snapshot.data().colors)
+            : DEFAULT_COLOR_PALETTE),
+        error => console.error('No se pudo sincronizar la paleta de colores:', error),
+    ), []);
+
+    return null;
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {

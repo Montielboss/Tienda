@@ -4,6 +4,7 @@ import { doc, collection, setDoc } from 'firebase/firestore';
 import { ImagePlus, LogIn, LogOut, LoaderCircle, PackageCheck } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { CATEGORIES } from '@/constants/store';
+import { PaletteSettings } from '@/components/admin/palette-settings';
 
 const ADMIN_EMAIL = import.meta.env.VITE_ADMIN_EMAIL?.trim().toLowerCase() ?? '';
 const CLOUDINARY_CLOUD_NAME = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME?.trim() ?? '';
@@ -184,48 +185,51 @@ export default function AdminProducts() {
                         <button type="button" className="outline-button" onClick={() => signOut(auth)}><LogOut size={16} /> Cerrar sesión</button>
                     </div>
                 ) : (
-                    <section className="rounded-lg border border-border p-6 md:p-8">
-                        <div className="mb-6 flex items-center justify-between gap-4">
-                            <p className="text-xs text-muted-foreground">Sesión: {user.email}</p>
-                            <button type="button" className="outline-button" onClick={() => signOut(auth)}><LogOut size={15} /> Salir</button>
-                        </div>
-                        <form className="grid gap-5" onSubmit={saveProduct}>
-                            <label className="grid gap-2 text-sm">Nombre del producto
-                                <input required value={title} onChange={event => setTitle(event.target.value)} className="h-12 rounded-md border border-border bg-background px-3" />
-                            </label>
-                            <label className="grid gap-2 text-sm">Descripción
-                                <textarea value={description} onChange={event => setDescription(event.target.value)} rows={4} className="rounded-md border border-border bg-background p-3" />
-                            </label>
-                            <label className="grid gap-2 text-sm">Precio en pesos
-                                <input required type="number" min="0" step="0.01" value={price} onChange={event => setPrice(event.target.value)} className="h-12 rounded-md border border-border bg-background px-3" />
-                            </label>
-                            <label className="grid gap-2 text-sm">Categoría
-                                <select value={category} onChange={event => setCategory(event.target.value)} className="h-12 rounded-md border border-border bg-background px-3">
-                                    {CATEGORIES.map(item => <option key={item} value={item}>{item}</option>)}
-                                </select>
-                            </label>
-                            <label className="grid gap-2 text-sm">Foto del producto (opcional)
-                                <input type="url" value={imageUrl} onChange={event => setImageUrl(event.target.value)} placeholder="https://..." className="h-12 rounded-md border border-border bg-background px-3" />
-                                <span className="text-xs text-muted-foreground">Pega un enlace público o elige una foto desde tu computadora. Si lo dejas vacío, se mostrará una imagen de reemplazo.</span>
-                            </label>
-                            <input ref={imageInputRef} type="file" accept="image/*" onChange={handleImageSelection} className="sr-only" />
-                            <div className="flex flex-wrap items-center gap-4">
-                                <button type="button" className="outline-button w-fit" onClick={() => imageInputRef.current?.click()} disabled={isUploadingImage || isSaving}>
-                                    {isUploadingImage ? <LoaderCircle size={16} className="animate-spin" /> : <ImagePlus size={16} />}
-                                    {isUploadingImage ? 'Subiendo foto…' : 'Subir foto'}
-                                </button>
-                                {imageUrl.trim() && (
-                                    <img src={imageUrl.trim()} alt={`Vista previa de ${title.trim() || 'la foto del producto'}`} className="h-24 w-24 rounded-md border border-border object-cover" />
-                                )}
+                    <div className="grid gap-8">
+                        <section className="rounded-lg border border-border p-6 md:p-8">
+                            <div className="mb-6 flex items-center justify-between gap-4">
+                                <p className="text-xs text-muted-foreground">Sesión: {user.email}</p>
+                                <button type="button" className="outline-button" onClick={() => signOut(auth)}><LogOut size={15} /> Salir</button>
                             </div>
-                            {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
-                            {message && <p role="status" className="text-sm text-primary">{message}</p>}
-                            <button type="submit" className="primary-button w-fit" disabled={isSaving || isUploadingImage}>
-                                {isSaving ? <LoaderCircle size={16} className="animate-spin" /> : <PackageCheck size={16} />}
-                                {isSaving ? 'Guardando…' : 'Guardar producto'}
-                            </button>
-                        </form>
-                    </section>
+                            <form className="grid gap-5" onSubmit={saveProduct}>
+                                <label className="grid gap-2 text-sm">Nombre del producto
+                                    <input required value={title} onChange={event => setTitle(event.target.value)} className="h-12 rounded-md border border-border bg-background px-3" />
+                                </label>
+                                <label className="grid gap-2 text-sm">Descripción
+                                    <textarea value={description} onChange={event => setDescription(event.target.value)} rows={4} className="rounded-md border border-border bg-background p-3" />
+                                </label>
+                                <label className="grid gap-2 text-sm">Precio en pesos
+                                    <input required type="number" min="0" step="0.01" value={price} onChange={event => setPrice(event.target.value)} className="h-12 rounded-md border border-border bg-background px-3" />
+                                </label>
+                                <label className="grid gap-2 text-sm">Categoría
+                                    <select value={category} onChange={event => setCategory(event.target.value)} className="h-12 rounded-md border border-border bg-background px-3">
+                                        {CATEGORIES.map(item => <option key={item} value={item}>{item}</option>)}
+                                    </select>
+                                </label>
+                                <label className="grid gap-2 text-sm">Foto del producto (opcional)
+                                    <input type="url" value={imageUrl} onChange={event => setImageUrl(event.target.value)} placeholder="https://..." className="h-12 rounded-md border border-border bg-background px-3" />
+                                    <span className="text-xs text-muted-foreground">Pega un enlace público o elige una foto desde tu computadora. Si lo dejas vacío, se mostrará una imagen de reemplazo.</span>
+                                </label>
+                                <input ref={imageInputRef} type="file" accept="image/*" onChange={handleImageSelection} className="sr-only" />
+                                <div className="flex flex-wrap items-center gap-4">
+                                    <button type="button" className="outline-button w-fit" onClick={() => imageInputRef.current?.click()} disabled={isUploadingImage || isSaving}>
+                                        {isUploadingImage ? <LoaderCircle size={16} className="animate-spin" /> : <ImagePlus size={16} />}
+                                        {isUploadingImage ? 'Subiendo foto…' : 'Subir foto'}
+                                    </button>
+                                    {imageUrl.trim() && (
+                                        <img src={imageUrl.trim()} alt={`Vista previa de ${title.trim() || 'la foto del producto'}`} className="h-24 w-24 rounded-md border border-border object-cover" />
+                                    )}
+                                </div>
+                                {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
+                                {message && <p role="status" className="text-sm text-primary">{message}</p>}
+                                <button type="submit" className="primary-button w-fit" disabled={isSaving || isUploadingImage}>
+                                    {isSaving ? <LoaderCircle size={16} className="animate-spin" /> : <PackageCheck size={16} />}
+                                    {isSaving ? 'Guardando…' : 'Guardar producto'}
+                                </button>
+                            </form>
+                        </section>
+                        <PaletteSettings />
+                    </div>
                 )}
             </div>
         </main>
