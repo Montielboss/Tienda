@@ -3,12 +3,12 @@
 @tailwind utilities;
 
 @layer base {
-    :root {
-        --color-1: #E4D5B7;
-        --color-2: #C9B79C;
-        --color-3: #A78A7F;
-        --color-4: #6E5B5B;
-        --color-5: #3F3A3A;
+    :root{
+        --color-1: #4B5563;
+        --color-2: #374151;
+        --color-3: #2A3342;
+        --color-4: #1F2937;
+         --color-5: #111827;
         --background: var(--color-1);
         --foreground: var(--color-5);
         --card: var(--color-1);
