@@ -4,32 +4,37 @@
 
 @layer base {
     :root {
-        --background: 220 33% 98%;
-        --foreground: 226 43% 15%;
-        --card: 0 0% 100%;
-        --card-foreground: 226 43% 15%;
-        --popover: 0 0% 100%;
-        --popover-foreground: 226 43% 15%;
-        --primary: 227 82% 51%;
-        --primary-foreground: 0 0% 100%;
-        --secondary: 77 90% 65%;
-        --secondary-foreground: 226 43% 15%;
-        --muted: 220 25% 93%;
-        --muted-foreground: 224 16% 40%;
-        --accent: 77 90% 65%;
-        --accent-foreground: 226 43% 15%;
-        --destructive: 0 70% 40%;
-        --destructive-foreground: 0 0% 100%;
-        --border: 220 20% 84%;
-        --input: 220 20% 84%;
-        --ring: 227 82% 51%;
+        --color-1: #E4D5B7;
+        --color-2: #C9B79C;
+        --color-3: #A78A7F;
+        --color-4: #6E5B5B;
+        --color-5: #3F3A3A;
+        --background: 40 45.45% 80.59%;
+        --foreground: 0 4.13% 23.73%;
+        --card: 40 45.45% 80.59%;
+        --card-foreground: 0 4.13% 23.73%;
+        --popover: 40 45.45% 80.59%;
+        --popover-foreground: 0 4.13% 23.73%;
+        --primary: 0 4.13% 23.73%;
+        --primary-foreground: 40 45.45% 80.59%;
+        --secondary: 36 29.41% 70%;
+        --secondary-foreground: 0 4.13% 23.73%;
+        --muted: 36 29.41% 70%;
+        --muted-foreground: 0 9.45% 39.41%;
+        --accent: 16.5 18.52% 57.65%;
+        --accent-foreground: 0 4.13% 23.73%;
+        --destructive: 0 9.45% 39.41%;
+        --destructive-foreground: 40 45.45% 80.59%;
+        --border: 36 29.41% 70%;
+        --input: 36 29.41% 70%;
+        --ring: 0 9.45% 39.41%;
         --radius: 0.5rem;
-        --brand-blue: #1c49e9;
-        --brand-hover: #173ac0;
-        --brand-lime: #c8f455;
-        --paper: #f8fafc;
-        --image-surface: #eef1f5;
-        --footer-surface: #e9eef9;
+        --brand-primary: var(--color-5);
+        --brand-hover: var(--color-4);
+        --brand-accent: var(--color-3);
+        --paper: var(--color-1);
+        --image-surface: var(--color-2);
+        --footer-surface: var(--color-2);
     }
 
     * {
@@ -61,7 +66,7 @@
     a:focus-visible,
     input:focus-visible,
     select:focus-visible {
-        outline: 2px solid var(--brand-blue);
+        outline: 2px solid var(--brand-primary);
         outline-offset: 4px;
     }
 
@@ -76,7 +81,7 @@
     }
 
     ::selection {
-        background: var(--brand-lime);
+        background: var(--brand-accent);
         color: hsl(var(--foreground));
     }
 }
@@ -99,8 +104,8 @@
         align-items: center;
         justify-content: center;
         gap: 24px;
-        background: var(--brand-blue);
-        color: white;
+        background: var(--brand-primary);
+        color: var(--color-1);
         padding: 15px 23px;
         font-size: 13px;
         font-weight: 600;
@@ -144,7 +149,7 @@
         position: absolute;
         width: 21px;
         height: 21px;
-        border-color: var(--brand-blue);
+        border-color: var(--brand-primary);
         z-index: 1;
         pointer-events: none;
     }
@@ -209,12 +214,12 @@
     }
 
     .hero-media {
-        border-bottom: 6px solid var(--brand-lime);
+        border-bottom: 6px solid var(--brand-accent);
     }
 
     .site-footer {
         background: var(--footer-surface);
-        border-top: 4px solid var(--brand-blue);
+        border-top: 4px solid var(--brand-primary);
     }
 
     .product-image img {
