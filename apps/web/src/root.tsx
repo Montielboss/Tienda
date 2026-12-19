@@ -9,7 +9,6 @@ import {
 } from 'react-router';
 import type { Route } from './+types/root';
 import stylesheet from '@/index.css?url';
-import { siteOrigin } from '@/lib/site-origin.server';
 import { aiReadinessEnabled } from 'virtual:horizons-ai-readiness';
 import { HorizonsPreviewScripts } from './horizons-preview-scripts';
 import { CartProvider } from '@/hooks/use-ecommerce-cart';
@@ -40,28 +39,9 @@ export const links: Route.LinksFunction = () => [
  * A `meta` export can only reach server data through `matches`, and the `headers`
  * export cannot see loader data at all, so both have to travel this way.
  */
-export function loader({ request }: Route.LoaderArgs) {
-    const origin = siteOrigin(request);
-
-    return data(
-        { origin },
-        {
-            headers: {
-                Link: [
-                    `<${origin}/sitemap.xml>; rel="sitemap"; type="application/xml"`,
-                    ...(aiReadinessEnabled ? [`<${origin}/llms.txt>; rel="describedby"; type="text/plain"`] : []),
-                ].join(', '),
-            },
-        },
-    );
-}
-
-/**
- * A page route that exports `headers` replaces this one, so merge `parentHeaders`
- * there rather than returning only that route's own headers.
- */
-export function headers({ loaderHeaders }: Route.HeadersArgs) {
-    return loaderHeaders;
+export function clientLoader({ request }: Route.ClientLoaderArgs) {
+    const origin = typeof window !== 'undefined' ? window.location.origin : new URL(request.url).origin;
+    return { origin };
 }
 
 export function Layout({ children }: { children: React.ReactNode }) {

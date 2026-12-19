@@ -8,9 +8,9 @@ export default [
     route('checkout/success', 'routes/checkout.success.tsx'),
     route('checkout/cancelled', 'routes/checkout.cancelled.tsx'),
     route('informacion', 'routes/information.tsx'),
-    route('sitemap.xml', 'routes/sitemap.xml.ts'),
+    // route('sitemap.xml', 'routes/sitemap.xml.ts'),
     // route('robots.txt', 'routes/robots.txt.ts'),
     // route('llms.txt', 'routes/generated-llms.txt.ts'),
     // route('api/health', 'routes/api.health.ts'),
-    route('api/*', 'routes/api.$.ts'),
+    // route('api/*', 'routes/api.$.ts'),
 ] satisfies RouteConfig;
