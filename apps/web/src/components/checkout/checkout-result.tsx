@@ -1,0 +1,9 @@
+import { Link, useSearchParams } from 'react-router';
+import { useEffect } from 'react';
+import { Check, ArrowUpRight, ArrowLeft } from 'lucide-react';
+import { useCart } from '@/hooks/use-ecommerce-cart';
+export function CheckoutResult({ success }: { success: boolean }) {
+    const [params] = useSearchParams(); const booking = params.get('booking') === '1'; const { isLoading, clear } = useCart();
+    useEffect(() => { if (success && !isLoading && !booking) clear(); }, [success, isLoading, booking, clear]);
+    return <section className="site-width flex min-h-[65dvh] flex-col items-center justify-center py-20 text-center"><div className="mb-7 flex h-16 w-16 items-center justify-center rounded-full bg-secondary text-primary">{success ? <Check size={30} /> : <ArrowLeft size={27} />}</div><p className="eyebrow mb-4 text-muted-foreground">IMPULSO MARKET</p><h1 className="section-title">{success ? (booking ? 'Tu cita está reservada.' : 'Gracias por tu pedido.') : 'Tu carrito te está esperando.'}</h1><p className="mt-6 max-w-lg text-sm leading-7 text-muted-foreground">{success ? (booking ? 'Recibirás un correo con la confirmación y los detalles de tu cita. Los productos de tu carrito siguen guardados.' : 'Hemos recibido tu pedido. Recibirás la confirmación por correo con los detalles y el estado del pago. Si elegiste un pago manual, sigue las instrucciones del checkout.') : 'No se realizó ningún cargo. Los productos siguen en tu carrito para que puedas continuar cuando quieras.'}</p><div className="mt-8 flex flex-wrap justify-center gap-3">{!success && <Link className="primary-button" to="/carrito">Volver a mi carrito<ArrowUpRight size={17} /></Link>}<Link className={success ? 'primary-button' : 'outline-button'} to="/tienda">{success ? 'Seguir explorando' : 'Volver a la tienda'}<ArrowUpRight size={17} /></Link></div></section>;
+}

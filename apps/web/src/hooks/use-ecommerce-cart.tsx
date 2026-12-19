@@ -1,0 +1,217 @@
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+    CART_STORAGE_KEY,
+    type CartLine,
+    cartLineKey,
+    type CurrencyInfo,
+    EcommerceTrackingEvent,
+    type EcommerceTrackingItem,
+    type ProductListItem,
+    type ProductVariant,
+    trackEcommerceEvent,
+} from '@/api/ecommerce-api';
+
+export type { CartLine };
+export { cartLineKey };
+
+export type NewCartLine = Omit<CartLine, 'quantity'> & { quantity?: number };
+
+/**
+ * A cart line for a variant picked on a product page or card. Pass
+ * `donationAmountInCents` for a custom-amount donation; its placeholder price is
+ * never used.
+ */
+export const cartLineFromVariant = ({
+    product,
+    variant,
+    quantity = 1,
+    donationAmountInCents,
+}: {
+    product: Pick<ProductListItem, 'id' | 'title' | 'image' | 'variants'>;
+    variant: ProductVariant;
+    quantity?: number;
+    donationAmountInCents?: number;
+}): NewCartLine => ({
+    productId: product.id,
+    variantId: variant.id,
+    title: product.title,
+    ...(product.variants.length > 1 && variant.title ? { variantTitle: variant.title } : {}),
+    priceInCents: donationAmountInCents ?? variant.sale_price_in_cents ?? variant.price_in_cents,
+    currencyInfo: variant.currency_info,
+    image: variant.image_url || product.image || null,
+    quantity: donationAmountInCents ? 1 : quantity,
+    manageInventory: variant.manage_inventory,
+    ...(donationAmountInCents ? { donationAmountInCents } : {}),
+});
+
+const toTrackingItem = (line: CartLine, quantity = line.quantity): EcommerceTrackingItem => ({
+    product: { id: line.productId, title: line.title },
+    variant: {
+        id: line.variantId,
+        price_in_cents: line.priceInCents,
+        currency_info: line.currencyInfo,
+        ...(line.variantTitle ? { title: line.variantTitle } : {}),
+    },
+    quantity,
+});
+
+// Optional analytics must never block a cart change or its confirmation.
+const reportCartEvent = (event: EcommerceTrackingEvent, line: CartLine, quantity = line.quantity) => {
+    try {
+        trackEcommerceEvent({ event, items: [toTrackingItem(line, quantity)] });
+    } catch {
+        // The line is already saved even if the tracking bridge is unavailable.
+    }
+};
+
+const readStoredLines = (): CartLine[] => {
+    try {
+        const stored: unknown = JSON.parse(localStorage.getItem(CART_STORAGE_KEY) ?? '[]');
+
+        return Array.isArray(stored) ? stored.filter((line): line is CartLine =>
+            line !== null && typeof line === 'object'
+            && typeof line.productId === 'string' && typeof line.variantId === 'string'
+            && typeof line.title === 'string' && Number.isFinite(line.priceInCents)
+            && Number.isInteger(line.quantity) && line.quantity > 0) : [];
+    } catch {
+        return [];
+    }
+};
+
+type CartContextValue = {
+    lines: CartLine[];
+    /** True until the stored cart has loaded after hydration: render a neutral badge, not "0". */
+    isLoading: boolean;
+    itemCount: number;
+    totalInCents: number;
+    /** The cart's currency, for `formatCurrency(totalInCents, currencyInfo)`. */
+    currencyInfo: CurrencyInfo | null;
+    addLine: (line: NewCartLine) => void;
+    setQuantity: (key: string, quantity: number) => void;
+    removeLine: (key: string) => void;
+    /** Stable across renders, so `/checkout/success` can call it from an effect. */
+    clear: () => void;
+};
+
+const CartContext = createContext<CartContextValue | null>(null);
+
+/**
+ * One cart for the whole site, persisted in localStorage and kept in step across
+ * tabs. Mount it once in `src/root.tsx`, around everything `Layout` renders, so
+ * the header badge, product pages and the cart page share it:
+ *
+ *   <body><CartProvider>{children}</CartProvider>…</body>
+ *
+ * It reports `add_to_cart` and `remove_from_cart` itself. Product views and
+ * opening the cart are still the page's to report (see the ecommerce skill).
+ */
+export function CartProvider({ children }: { children: ReactNode }) {
+    const [lines, setLines] = useState<CartLine[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
+    const linesRef = useRef(lines);
+
+    // Commit state, the callback snapshot and storage together. Waiting for an
+    // effect could lose a newly added line when the shopper immediately navigates.
+    const commit = useCallback((next: CartLine[]) => {
+        linesRef.current = next;
+        try {
+            localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(next));
+        } catch {
+            // Storage can be blocked; the active in-page cart remains usable.
+        }
+        setLines(next);
+    }, []);
+
+    useEffect(() => {
+        const stored = readStoredLines();
+        linesRef.current = stored;
+        setLines(stored);
+        setIsLoading(false);
+
+        const onStorage = (event: StorageEvent) => {
+            if (event.key === CART_STORAGE_KEY || event.key === null) {
+                const next = readStoredLines();
+                linesRef.current = next;
+                setLines(next);
+            }
+        };
+
+        window.addEventListener('storage', onStorage);
+
+        return () => window.removeEventListener('storage', onStorage);
+    }, []);
+
+    const addLine = useCallback((newLine: NewCartLine) => {
+        const quantity = newLine.donationAmountInCents ? 1 : Math.max(1, Math.floor(newLine.quantity ?? 1));
+        const line: CartLine = { ...newLine, quantity };
+        const key = cartLineKey(line);
+        const existing = linesRef.current.find(current => cartLineKey(current) === key);
+
+        if (existing && line.donationAmountInCents) {
+            return;
+        }
+
+        const current = linesRef.current;
+        commit(existing
+            ? current.map(item => (cartLineKey(item) === key ? { ...item, quantity: item.quantity + quantity } : item))
+            : [...current, line]);
+        reportCartEvent(EcommerceTrackingEvent.AddToCart, line, quantity);
+    }, [commit]);
+
+    const removeLine = useCallback((key: string) => {
+        const line = linesRef.current.find(current => cartLineKey(current) === key);
+
+        if (!line) {
+            return;
+        }
+
+        commit(linesRef.current.filter(item => cartLineKey(item) !== key));
+        reportCartEvent(EcommerceTrackingEvent.RemoveFromCart, line);
+    }, [commit]);
+
+    const setQuantity = useCallback((key: string, quantity: number) => {
+        const line = linesRef.current.find(current => cartLineKey(current) === key);
+        const nextQuantity = Math.floor(quantity);
+
+        if (!line || line.donationAmountInCents || nextQuantity === line.quantity) {
+            return;
+        }
+
+        if (nextQuantity <= 0) {
+            removeLine(key);
+
+            return;
+        }
+
+        const delta = nextQuantity - line.quantity;
+
+        commit(linesRef.current.map(item => (cartLineKey(item) === key ? { ...item, quantity: nextQuantity } : item)));
+        reportCartEvent(delta > 0 ? EcommerceTrackingEvent.AddToCart : EcommerceTrackingEvent.RemoveFromCart, line, Math.abs(delta));
+    }, [removeLine, commit]);
+
+    const clear = useCallback(() => commit([]), [commit]);
+
+    const value = useMemo<CartContextValue>(() => ({
+        lines,
+        isLoading,
+        itemCount: lines.reduce((total, line) => total + line.quantity, 0),
+        totalInCents: lines.reduce((total, line) => total + line.priceInCents * line.quantity, 0),
+        currencyInfo: lines[0]?.currencyInfo ?? null,
+        addLine,
+        setQuantity,
+        removeLine,
+        clear,
+    }), [lines, isLoading, addLine, setQuantity, removeLine, clear]);
+
+    return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
+}
+
+export function useCart(): CartContextValue {
+    const cart = useContext(CartContext);
+
+    if (!cart) {
+        throw new Error('useCart() needs <CartProvider> — mount it once in src/root.tsx');
+    }
+
+    return cart;
+}

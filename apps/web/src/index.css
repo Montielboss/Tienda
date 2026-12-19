@@ -1,0 +1,280 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+    :root {
+        --background: 220 33% 98%;
+        --foreground: 226 43% 15%;
+        --card: 0 0% 100%;
+        --card-foreground: 226 43% 15%;
+        --popover: 0 0% 100%;
+        --popover-foreground: 226 43% 15%;
+        --primary: 227 82% 51%;
+        --primary-foreground: 0 0% 100%;
+        --secondary: 77 90% 65%;
+        --secondary-foreground: 226 43% 15%;
+        --muted: 220 25% 93%;
+        --muted-foreground: 224 16% 40%;
+        --accent: 77 90% 65%;
+        --accent-foreground: 226 43% 15%;
+        --destructive: 0 70% 40%;
+        --destructive-foreground: 0 0% 100%;
+        --border: 220 20% 84%;
+        --input: 220 20% 84%;
+        --ring: 227 82% 51%;
+        --radius: 0.5rem;
+        --brand-blue: #1c49e9;
+        --brand-hover: #173ac0;
+        --brand-lime: #c8f455;
+        --paper: #f8fafc;
+        --image-surface: #eef1f5;
+        --footer-surface: #e9eef9;
+    }
+
+    * {
+        border-color: hsl(var(--border));
+    }
+
+    body {
+        margin: 0;
+        font-family: 'Archivo', sans-serif;
+        background: hsl(var(--background));
+        color: hsl(var(--foreground));
+        overflow-x: clip;
+    }
+
+    button,
+    input,
+    select {
+        font: inherit;
+    }
+
+    button,
+    a,
+    input,
+    select {
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    button:focus-visible,
+    a:focus-visible,
+    input:focus-visible,
+    select:focus-visible {
+        outline: 2px solid var(--brand-blue);
+        outline-offset: 4px;
+    }
+
+    button:disabled {
+        cursor: not-allowed;
+        opacity: .5;
+    }
+
+    html {
+        scroll-behavior: smooth;
+        scroll-padding-top: 110px;
+    }
+
+    ::selection {
+        background: var(--brand-lime);
+        color: hsl(var(--foreground));
+    }
+}
+
+@layer components {
+    .site-width {
+        width: min(1440px, calc(100% - 96px));
+        margin-inline: auto;
+    }
+
+    .eyebrow {
+        font-size: 11px;
+        letter-spacing: .16em;
+        text-transform: uppercase;
+        font-weight: 600;
+    }
+
+    .primary-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 24px;
+        background: var(--brand-blue);
+        color: white;
+        padding: 15px 23px;
+        font-size: 13px;
+        font-weight: 600;
+        border-radius: 8px;
+        min-height: 48px;
+        transition: background .2s, transform .2s;
+    }
+
+    .primary-button:hover {
+        background: var(--brand-hover);
+    }
+
+    .primary-button:active {
+        transform: scale(.98);
+    }
+
+    .outline-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        padding: 13px 19px;
+        border: 1px solid hsl(var(--border));
+        border-radius: 8px;
+        min-height: 46px;
+        font-size: 13px;
+        transition: background .2s;
+    }
+
+    .outline-button:hover {
+        background: hsl(var(--muted));
+    }
+
+    .bracket-frame {
+        position: relative;
+    }
+
+    .bracket-frame::before,
+    .bracket-frame::after {
+        content: '';
+        position: absolute;
+        width: 21px;
+        height: 21px;
+        border-color: var(--brand-blue);
+        z-index: 1;
+        pointer-events: none;
+    }
+
+    .bracket-frame::before {
+        left: 12px;
+        top: 12px;
+        border-top: 1px solid;
+        border-left: 1px solid;
+    }
+
+    .bracket-frame::after {
+        right: 12px;
+        bottom: 12px;
+        border-bottom: 1px solid;
+        border-right: 1px solid;
+    }
+
+    .section-title {
+        font-size: clamp(30px, 3.6vw, 52px);
+        line-height: 1.08;
+        font-weight: 650;
+        letter-spacing: -.045em;
+    }
+
+    .product-image {
+        aspect-ratio: 1 / 1.05;
+        background: var(--image-surface);
+        overflow: hidden;
+        border-radius: 10px;
+        border: 1px solid hsl(var(--border) / .45);
+    }
+
+    .product-add-button {
+        display: flex;
+        width: 100%;
+        min-height: 46px;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 10px 8px;
+        border: 1px solid hsl(var(--primary) / .25);
+        border-radius: 8px;
+        background: hsl(var(--primary) / .07);
+        color: hsl(var(--primary));
+        font-size: 12px;
+        font-weight: 600;
+        transition: background .2s ease-out, color .2s ease-out, transform .2s ease-out;
+    }
+
+    .product-add-button:hover {
+        background: hsl(var(--primary));
+        color: hsl(var(--primary-foreground));
+    }
+
+    .product-add-button:active {
+        transform: scale(.98);
+    }
+
+    .product-add-button:disabled {
+        opacity: .7;
+    }
+
+    .hero-media {
+        border-bottom: 6px solid var(--brand-lime);
+    }
+
+    .site-footer {
+        background: var(--footer-surface);
+        border-top: 4px solid var(--brand-blue);
+    }
+
+    .product-image img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        transition: transform .3s ease-out;
+        mix-blend-mode: multiply;
+    }
+
+    .product-card:hover .product-image img {
+        transform: scale(1.035);
+    }
+
+    .prose-store {
+        line-height: 1.75;
+        color: hsl(var(--muted-foreground));
+    }
+
+    .prose-store p {
+        margin-bottom: 12px;
+    }
+
+    .prose-store ul {
+        list-style: disc;
+        padding-left: 20px;
+    }
+
+    .entry-reveal {
+        animation: entry .6s ease-out both;
+    }
+
+    @keyframes entry {
+        from {
+            opacity: 0;
+            transform: translateY(12px);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+}
+
+@media(max-width: 767px) {
+    .site-width {
+        width: calc(100% - 36px);
+    }
+}
+
+@media(prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+        animation: none !important;
+        transition: none !important;
+    }
+}
