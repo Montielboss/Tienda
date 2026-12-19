@@ -4,11 +4,11 @@
 
 @layer base {
     :root{
-        --color-1: #4B5563;
-        --color-2: #374151;
-        --color-3: #2A3342;
-        --color-4: #1F2937;
-         --color-5: #111827;
+        --color-1: #EAF2F8;
+        --color-2: #C9DCE8;
+        --color-3: #8AA9C4;
+        --color-4: #3E5C76;
+        --color-5: #1D2D44;
         --background: var(--color-1);
         --foreground: var(--color-5);
         --card: var(--color-1);
