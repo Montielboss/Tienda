@@ -209,10 +209,15 @@ export default function AdminProducts() {
                                 <span className="text-xs text-muted-foreground">Pega un enlace público o elige una foto desde tu computadora. Si lo dejas vacío, se mostrará una imagen de reemplazo.</span>
                             </label>
                             <input ref={imageInputRef} type="file" accept="image/*" onChange={handleImageSelection} className="sr-only" />
-                            <button type="button" className="outline-button w-fit" onClick={() => imageInputRef.current?.click()} disabled={isUploadingImage || isSaving}>
-                                {isUploadingImage ? <LoaderCircle size={16} className="animate-spin" /> : <ImagePlus size={16} />}
-                                {isUploadingImage ? 'Subiendo foto…' : 'Subir foto'}
-                            </button>
+                            <div className="flex flex-wrap items-center gap-4">
+                                <button type="button" className="outline-button w-fit" onClick={() => imageInputRef.current?.click()} disabled={isUploadingImage || isSaving}>
+                                    {isUploadingImage ? <LoaderCircle size={16} className="animate-spin" /> : <ImagePlus size={16} />}
+                                    {isUploadingImage ? 'Subiendo foto…' : 'Subir foto'}
+                                </button>
+                                {imageUrl.trim() && (
+                                    <img src={imageUrl.trim()} alt={`Vista previa de ${title.trim() || 'la foto del producto'}`} className="h-24 w-24 rounded-md border border-border object-cover" />
+                                )}
+                            </div>
                             {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
                             {message && <p role="status" className="text-sm text-primary">{message}</p>}
                             <button type="submit" className="primary-button w-fit" disabled={isSaving || isUploadingImage}>
