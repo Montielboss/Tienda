@@ -13,8 +13,8 @@ service cloud.firestore {
     }
 
     match /settings/{settingId} {
-      allow read: if settingId == 'theme';
-      allow create, update: if settingId == 'theme' && isStoreAdmin();
+      allow read: if settingId in ['theme', 'categories'];
+      allow create, update: if settingId in ['theme', 'categories'] && isStoreAdmin();
     }
 
     match /categories/{categoryId} {

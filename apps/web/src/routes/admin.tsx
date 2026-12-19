@@ -16,8 +16,16 @@ function normalizeCategoryName(value: string): string {
     return value.normalize('NFD').replace(/\p{Diacritic}/gu, '').trim().toLocaleLowerCase();
 }
 
-function categoryDocumentId(value: string): string {
-    return normalizeCategoryName(value).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+function uniqueCategoryNames(values: unknown[]): string[] {
+    const categories: string[] = [];
+    for (const value of values) {
+        if (typeof value !== 'string' || !value.trim()) continue;
+        const name = value.trim();
+        if (!categories.some(item => normalizeCategoryName(item) === normalizeCategoryName(name))) {
+            categories.push(name);
+        }
+    }
+    return categories;
 }
 
 async function uploadProductImage(file: File): Promise<string> {
@@ -102,16 +110,28 @@ export default function AdminProducts() {
         if (!isAdmin) return;
         let isActive = true;
 
-        getDocs(collection(db, 'categories'))
-            .then(snapshot => {
+        const settingsRef = doc(db, 'settings', 'categories');
+        Promise.all([
+            getDoc(settingsRef),
+            getDocs(collection(db, 'categories')),
+        ])
+            .then(async ([settingsSnapshot, legacySnapshot]) => {
                 if (!isActive) return;
-                const loadedCategories = snapshot.docs
-                    .map(categoryDoc => categoryDoc.data().name)
-                    .filter((name): name is string => typeof name === 'string' && Boolean(name.trim()))
-                    .map(name => name.trim())
-                    .filter(name => !CATEGORIES.some(item => normalizeCategoryName(item) === normalizeCategoryName(name)))
-                    .filter((name, index, names) => names.findIndex(item => normalizeCategoryName(item) === normalizeCategoryName(name)) === index);
-                setCustomCategories(loadedCategories);
+
+                const savedCategories = settingsSnapshot.exists() && Array.isArray(settingsSnapshot.data().categories)
+                    ? settingsSnapshot.data().categories as unknown[]
+                    : [];
+                const legacyCategories = legacySnapshot.docs.map(categoryDoc => categoryDoc.data().name);
+                const allCategories = uniqueCategoryNames([...CATEGORIES, ...savedCategories, ...legacyCategories]);
+
+                if (!settingsSnapshot.exists() || JSON.stringify(settingsSnapshot.data().categories) !== JSON.stringify(allCategories)) {
+                    await setDoc(settingsRef, { categories: allCategories }, { merge: true });
+                }
+                if (!isActive) return;
+
+                setCustomCategories(allCategories.filter(name =>
+                    !CATEGORIES.some(item => normalizeCategoryName(item) === normalizeCategoryName(name)),
+                ));
             })
             .catch(error => {
                 if (isActive) setCategoryError(error instanceof Error ? error.message : 'No se pudieron cargar las categorías.');
@@ -223,15 +243,10 @@ export default function AdminProducts() {
             return;
         }
 
-        const categoryId = categoryDocumentId(name);
-        if (!categoryId) {
-            setCategoryError('Escribe un nombre con letras o números.');
-            return;
-        }
-
         setIsCreatingCategory(true);
         try {
-            await setDoc(doc(db, 'categories', categoryId), { name });
+            const allCategories = uniqueCategoryNames([...CATEGORIES, ...customCategories, name]);
+            await setDoc(doc(db, 'settings', 'categories'), { categories: allCategories }, { merge: true });
             setCustomCategories(current => [...current, name]);
             setCategory(name);
             setNewCategoryName('');
