@@ -9,25 +9,33 @@
         --color-3: #A78A7F;
         --color-4: #6E5B5B;
         --color-5: #3F3A3A;
-        --background: 40 45.45% 80.59%;
-        --foreground: 0 4.13% 23.73%;
-        --card: 40 45.45% 80.59%;
-        --card-foreground: 0 4.13% 23.73%;
-        --popover: 40 45.45% 80.59%;
-        --popover-foreground: 0 4.13% 23.73%;
-        --primary: 0 4.13% 23.73%;
-        --primary-foreground: 40 45.45% 80.59%;
-        --secondary: 36 29.41% 70%;
-        --secondary-foreground: 0 4.13% 23.73%;
-        --muted: 36 29.41% 70%;
-        --muted-foreground: 0 9.45% 39.41%;
-        --accent: 16.5 18.52% 57.65%;
-        --accent-foreground: 0 4.13% 23.73%;
-        --destructive: 0 9.45% 39.41%;
-        --destructive-foreground: 40 45.45% 80.59%;
-        --border: 36 29.41% 70%;
-        --input: 36 29.41% 70%;
-        --ring: 0 9.45% 39.41%;
+        --background: var(--color-1);
+        --foreground: var(--color-5);
+        --card: var(--color-1);
+        --card-foreground: var(--color-5);
+        --popover: var(--color-1);
+        --popover-foreground: var(--color-5);
+        --primary: var(--color-5);
+        --primary-foreground: var(--color-1);
+        --secondary: var(--color-2);
+        --secondary-foreground: var(--color-5);
+        --muted: var(--color-2);
+        --muted-foreground: var(--color-4);
+        --accent: var(--color-3);
+        --accent-foreground: var(--color-5);
+        --destructive: var(--color-4);
+        --destructive-foreground: var(--color-1);
+        --border: var(--color-2);
+        --input: var(--color-2);
+        --ring: var(--color-4);
+        --sidebar-background: var(--color-1);
+        --sidebar-foreground: var(--color-5);
+        --sidebar-primary: var(--color-5);
+        --sidebar-primary-foreground: var(--color-1);
+        --sidebar-accent: var(--color-2);
+        --sidebar-accent-foreground: var(--color-5);
+        --sidebar-border: var(--color-2);
+        --sidebar-ring: var(--color-4);
         --radius: 0.5rem;
         --brand-primary: var(--color-5);
         --brand-hover: var(--color-4);
@@ -38,14 +46,14 @@
     }
 
     * {
-        border-color: hsl(var(--border));
+        border-color: var(--border);
     }
 
     body {
         margin: 0;
         font-family: 'Archivo', sans-serif;
-        background: hsl(var(--background));
-        color: hsl(var(--foreground));
+        background: var(--background);
+        color: var(--foreground);
         overflow-x: clip;
     }
 
@@ -82,7 +90,7 @@
 
     ::selection {
         background: var(--brand-accent);
-        color: hsl(var(--foreground));
+        color: var(--foreground);
     }
 }
 
@@ -128,7 +136,7 @@
         justify-content: center;
         gap: 12px;
         padding: 13px 19px;
-        border: 1px solid hsl(var(--border));
+        border: 1px solid var(--border);
         border-radius: 8px;
         min-height: 46px;
         font-size: 13px;
@@ -136,7 +144,7 @@
     }
 
     .outline-button:hover {
-        background: hsl(var(--muted));
+        background: var(--muted);
     }
 
     .bracket-frame {
@@ -180,7 +188,7 @@
         background: var(--image-surface);
         overflow: hidden;
         border-radius: 10px;
-        border: 1px solid hsl(var(--border) / .45);
+        border: 1px solid color-mix(in srgb, var(--border) 45%, transparent);
     }
 
     .product-add-button {
@@ -191,18 +199,18 @@
         justify-content: center;
         gap: 8px;
         padding: 10px 8px;
-        border: 1px solid hsl(var(--primary) / .25);
+        border: 1px solid color-mix(in srgb, var(--primary) 25%, transparent);
         border-radius: 8px;
-        background: hsl(var(--primary) / .07);
-        color: hsl(var(--primary));
+        background: color-mix(in srgb, var(--primary) 7%, transparent);
+        color: var(--primary);
         font-size: 12px;
         font-weight: 600;
         transition: background .2s ease-out, color .2s ease-out, transform .2s ease-out;
     }
 
     .product-add-button:hover {
-        background: hsl(var(--primary));
-        color: hsl(var(--primary-foreground));
+        background: var(--primary);
+        color: var(--primary-foreground);
     }
 
     .product-add-button:active {
@@ -236,7 +244,7 @@
 
     .prose-store {
         line-height: 1.75;
-        color: hsl(var(--muted-foreground));
+        color: var(--muted-foreground);
     }
 
     .prose-store p {
