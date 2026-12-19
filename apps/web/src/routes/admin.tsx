@@ -1,11 +1,62 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import { doc, collection, setDoc } from 'firebase/firestore';
-import { LogIn, LogOut, LoaderCircle, PackageCheck } from 'lucide-react';
+import { ImagePlus, LogIn, LogOut, LoaderCircle, PackageCheck } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { CATEGORIES } from '@/constants/store';
 
 const ADMIN_EMAIL = import.meta.env.VITE_ADMIN_EMAIL?.trim().toLowerCase() ?? '';
+const CLOUDINARY_CLOUD_NAME = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME?.trim() ?? '';
+const CLOUDINARY_UPLOAD_PRESET = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET?.trim() ?? '';
+const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
+
+async function uploadProductImage(file: File): Promise<string> {
+    if (!CLOUDINARY_CLOUD_NAME || !CLOUDINARY_UPLOAD_PRESET) {
+        throw new Error('Falta configurar Cloudinary en las variables de entorno de Netlify.');
+    }
+    if (!file.type.startsWith('image/')) {
+        throw new Error('Elige un archivo de imagen.');
+    }
+    if (file.size > MAX_IMAGE_SIZE_BYTES) {
+        throw new Error('La foto debe pesar menos de 5 MB.');
+    }
+
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
+
+    const response = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(CLOUDINARY_CLOUD_NAME)}/image/upload`, {
+        method: 'POST',
+        body: formData,
+    });
+
+    let payload: unknown;
+    try {
+        payload = await response.json();
+    } catch {
+        throw new Error('Cloudinary respondió con un formato inesperado. Inténtalo de nuevo.');
+    }
+    if (typeof payload !== 'object' || payload === null) {
+        throw new Error('Cloudinary respondió con un formato inesperado. Inténtalo de nuevo.');
+    }
+
+    const result = payload as Record<string, unknown>;
+    if (!response.ok) {
+        const uploadError = result.error;
+        const errorMessage = typeof uploadError === 'object'
+            && uploadError !== null
+            && 'message' in uploadError
+            && typeof uploadError.message === 'string'
+            ? uploadError.message
+            : 'No se pudo subir la foto a Cloudinary.';
+        throw new Error(errorMessage);
+    }
+    if (typeof result.secure_url !== 'string') {
+        throw new Error('Cloudinary no devolvió el enlace de la foto.');
+    }
+
+    return result.secure_url;
+}
 
 export default function AdminProducts() {
     const [user, setUser] = useState<User | null>(null);
@@ -16,9 +67,11 @@ export default function AdminProducts() {
     const [price, setPrice] = useState('');
     const [category, setCategory] = useState(CATEGORIES[0]);
     const [imageUrl, setImageUrl] = useState('');
+    const [isUploadingImage, setIsUploadingImage] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [message, setMessage] = useState('');
     const [formError, setFormError] = useState('');
+    const imageInputRef = useRef<HTMLInputElement>(null);
     useEffect(() => onAuthStateChanged(auth, nextUser => {
         setUser(nextUser);
         setAuthReady(true);
@@ -36,6 +89,24 @@ export default function AdminProducts() {
             await signInWithPopup(auth, new GoogleAuthProvider());
         } catch (error) {
             setAuthError(error instanceof Error ? error.message : 'No se pudo iniciar sesión con Google.');
+        }
+    }
+
+    async function handleImageSelection(event: ChangeEvent<HTMLInputElement>) {
+        const file = event.currentTarget.files?.[0];
+        event.currentTarget.value = '';
+        if (!file) return;
+
+        setMessage('');
+        setFormError('');
+        setIsUploadingImage(true);
+        try {
+            setImageUrl(await uploadProductImage(file));
+            setMessage('Foto subida. Guarda el producto para mostrarla en la tienda.');
+        } catch (error) {
+            setFormError(error instanceof Error ? error.message : 'No se pudo subir la foto.');
+        } finally {
+            setIsUploadingImage(false);
         }
     }
 
@@ -92,7 +163,7 @@ export default function AdminProducts() {
             <div className="mx-auto max-w-2xl">
                 <p className="eyebrow mb-3 text-primary">ADMINISTRACIÓN</p>
                 <h1 className="section-title mb-3">Productos</h1>
-                <p className="mb-8 text-sm text-muted-foreground">Agrega productos, elige su categoría y pega un enlace a la foto.</p>
+                <p className="mb-8 text-sm text-muted-foreground">Agrega productos, elige su categoría y pega un enlace o sube una foto.</p>
 
                 {!ADMIN_EMAIL ? (
                     <p role="alert" className="rounded-md border border-destructive/40 p-4 text-sm">
@@ -133,13 +204,18 @@ export default function AdminProducts() {
                                     {CATEGORIES.map(item => <option key={item} value={item}>{item}</option>)}
                                 </select>
                             </label>
-                            <label className="grid gap-2 text-sm">Enlace público de la foto (opcional)
+                            <label className="grid gap-2 text-sm">Foto del producto (opcional)
                                 <input type="url" value={imageUrl} onChange={event => setImageUrl(event.target.value)} placeholder="https://..." className="h-12 rounded-md border border-border bg-background px-3" />
-                                <span className="text-xs text-muted-foreground">Pega un enlace directo y público a la imagen. Si lo dejas vacío, se mostrará una imagen de reemplazo.</span>
+                                <span className="text-xs text-muted-foreground">Pega un enlace público o elige una foto desde tu computadora. Si lo dejas vacío, se mostrará una imagen de reemplazo.</span>
                             </label>
+                            <input ref={imageInputRef} type="file" accept="image/*" onChange={handleImageSelection} className="sr-only" />
+                            <button type="button" className="outline-button w-fit" onClick={() => imageInputRef.current?.click()} disabled={isUploadingImage || isSaving}>
+                                {isUploadingImage ? <LoaderCircle size={16} className="animate-spin" /> : <ImagePlus size={16} />}
+                                {isUploadingImage ? 'Subiendo foto…' : 'Subir foto'}
+                            </button>
                             {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
                             {message && <p role="status" className="text-sm text-primary">{message}</p>}
-                            <button type="submit" className="primary-button w-fit" disabled={isSaving}>
+                            <button type="submit" className="primary-button w-fit" disabled={isSaving || isUploadingImage}>
                                 {isSaving ? <LoaderCircle size={16} className="animate-spin" /> : <PackageCheck size={16} />}
                                 {isSaving ? 'Guardando…' : 'Guardar producto'}
                             </button>
