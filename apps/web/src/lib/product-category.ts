@@ -8,8 +8,10 @@ const normalize = (value: string) => value
     .toLocaleLowerCase();
 
 export function productCategory(product: ProductListItem): string {
-    const explicitCategory = CATEGORIES.find(category => normalize(category) === normalize(product.category || ''));
-    if (explicitCategory) return explicitCategory;
+    const explicitCategory = product.category?.trim();
+    if (explicitCategory) {
+        return CATEGORIES.find(category => normalize(category) === normalize(explicitCategory)) ?? explicitCategory;
+    }
 
     const title = product.title.toLowerCase();
     if (/proteína|proteina|whey|shaker|creatina/.test(title)) return 'Proteínas';

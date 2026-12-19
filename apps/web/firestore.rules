@@ -16,5 +16,10 @@ service cloud.firestore {
       allow read: if settingId == 'theme';
       allow create, update: if settingId == 'theme' && isStoreAdmin();
     }
+
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow create, update, delete: if isStoreAdmin();
+    }
   }
 }

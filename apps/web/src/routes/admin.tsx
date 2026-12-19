@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
-import { doc, collection, setDoc } from 'firebase/firestore';
+import { doc, collection, getDocs, setDoc } from 'firebase/firestore';
 import { ImagePlus, LogIn, LogOut, LoaderCircle, PackageCheck } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { CATEGORIES } from '@/constants/store';
@@ -10,6 +10,15 @@ const ADMIN_EMAIL = import.meta.env.VITE_ADMIN_EMAIL?.trim().toLowerCase() ?? ''
 const CLOUDINARY_CLOUD_NAME = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME?.trim() ?? '';
 const CLOUDINARY_UPLOAD_PRESET = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET?.trim() ?? '';
 const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024;
+const OTHER_CATEGORY = '__create_category__';
+
+function normalizeCategoryName(value: string): string {
+    return value.normalize('NFD').replace(/\p{Diacritic}/gu, '').trim().toLocaleLowerCase();
+}
+
+function categoryDocumentId(value: string): string {
+    return normalizeCategoryName(value).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
 
 async function uploadProductImage(file: File): Promise<string> {
     if (!CLOUDINARY_CLOUD_NAME || !CLOUDINARY_UPLOAD_PRESET) {
@@ -67,6 +76,11 @@ export default function AdminProducts() {
     const [description, setDescription] = useState('');
     const [price, setPrice] = useState('');
     const [category, setCategory] = useState(CATEGORIES[0]);
+    const [customCategories, setCustomCategories] = useState<string[]>([]);
+    const [newCategoryName, setNewCategoryName] = useState('');
+    const [isCreatingCategory, setIsCreatingCategory] = useState(false);
+    const [categoryError, setCategoryError] = useState('');
+    const [categoryMessage, setCategoryMessage] = useState('');
     const [imageUrl, setImageUrl] = useState('');
     const [isUploadingImage, setIsUploadingImage] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
@@ -83,6 +97,30 @@ export default function AdminProducts() {
     }), []);
 
     const isAdmin = Boolean(ADMIN_EMAIL) && user?.email?.toLowerCase() === ADMIN_EMAIL;
+
+    useEffect(() => {
+        if (!isAdmin) return;
+        let isActive = true;
+
+        getDocs(collection(db, 'categories'))
+            .then(snapshot => {
+                if (!isActive) return;
+                const loadedCategories = snapshot.docs
+                    .map(categoryDoc => categoryDoc.data().name)
+                    .filter((name): name is string => typeof name === 'string' && Boolean(name.trim()))
+                    .map(name => name.trim())
+                    .filter(name => !CATEGORIES.some(item => normalizeCategoryName(item) === normalizeCategoryName(name)))
+                    .filter((name, index, names) => names.findIndex(item => normalizeCategoryName(item) === normalizeCategoryName(name)) === index);
+                setCustomCategories(loadedCategories);
+            })
+            .catch(error => {
+                if (isActive) setCategoryError(error instanceof Error ? error.message : 'No se pudieron cargar las categorías.');
+            });
+
+        return () => {
+            isActive = false;
+        };
+    }, [isAdmin]);
 
     async function signIn() {
         setAuthError('');
@@ -115,6 +153,11 @@ export default function AdminProducts() {
         event.preventDefault();
         setMessage('');
         setFormError('');
+
+        if (category === OTHER_CATEGORY) {
+            setFormError('Primero crea la categoría nueva. Esta acción no guarda el producto.');
+            return;
+        }
 
         const numericPrice = Number(price);
         if (!title.trim() || !Number.isFinite(numericPrice) || numericPrice < 0) {
@@ -156,6 +199,47 @@ export default function AdminProducts() {
             setFormError(error instanceof Error ? error.message : 'No se pudo guardar el producto.');
         } finally {
             setIsSaving(false);
+        }
+    }
+
+    async function createCategory() {
+        const name = newCategoryName.trim();
+        setCategoryError('');
+        setCategoryMessage('');
+
+        if (!name) {
+            setCategoryError('Escribe el nombre de la categoría.');
+            return;
+        }
+        if (name.length > 40) {
+            setCategoryError('El nombre de la categoría debe tener 40 caracteres o menos.');
+            return;
+        }
+
+        const existingCategory = [...CATEGORIES, ...customCategories]
+            .find(item => normalizeCategoryName(item) === normalizeCategoryName(name));
+        if (existingCategory) {
+            setCategoryError(`La categoría "${existingCategory}" ya existe.`);
+            return;
+        }
+
+        const categoryId = categoryDocumentId(name);
+        if (!categoryId) {
+            setCategoryError('Escribe un nombre con letras o números.');
+            return;
+        }
+
+        setIsCreatingCategory(true);
+        try {
+            await setDoc(doc(db, 'categories', categoryId), { name });
+            setCustomCategories(current => [...current, name]);
+            setCategory(name);
+            setNewCategoryName('');
+            setCategoryMessage(`Categoría "${name}" creada. No se creó ningún producto.`);
+        } catch (error) {
+            setCategoryError(error instanceof Error ? error.message : 'No se pudo crear la categoría.');
+        } finally {
+            setIsCreatingCategory(false);
         }
     }
 
@@ -202,10 +286,35 @@ export default function AdminProducts() {
                                     <input required type="number" min="0" step="0.01" value={price} onChange={event => setPrice(event.target.value)} className="h-12 rounded-md border border-border bg-background px-3" />
                                 </label>
                                 <label className="grid gap-2 text-sm">Categoría
-                                    <select value={category} onChange={event => setCategory(event.target.value)} className="h-12 rounded-md border border-border bg-background px-3">
-                                        {CATEGORIES.map(item => <option key={item} value={item}>{item}</option>)}
+                                    <select value={category} onChange={event => {
+                                        setCategory(event.target.value);
+                                        setCategoryError('');
+                                        setCategoryMessage('');
+                                    }} className="h-12 rounded-md border border-border bg-background px-3">
+                                        {[...CATEGORIES, ...customCategories].map(item => <option key={item} value={item}>{item}</option>)}
+                                        <option value={OTHER_CATEGORY}>Otros</option>
                                     </select>
                                 </label>
+                                {category === OTHER_CATEGORY && (
+                                    <div className="grid gap-3 rounded-md border border-border p-4">
+                                        <label className="grid gap-2 text-sm">Nombre de la nueva categoría
+                                            <input
+                                                value={newCategoryName}
+                                                onChange={event => setNewCategoryName(event.target.value)}
+                                                maxLength={40}
+                                                placeholder="Ejemplo: Hogar"
+                                                className="h-12 rounded-md border border-border bg-background px-3"
+                                            />
+                                        </label>
+                                        <p className="text-xs text-muted-foreground">Crear la categoría no guardará ni creará un producto.</p>
+                                        <button type="button" className="outline-button w-fit" onClick={createCategory} disabled={isCreatingCategory}>
+                                            {isCreatingCategory ? <LoaderCircle size={16} className="animate-spin" /> : null}
+                                            {isCreatingCategory ? 'Creando categoría…' : 'Crear categoría'}
+                                        </button>
+                                    </div>
+                                )}
+                                {categoryError && <p role="alert" className="text-sm text-destructive">{categoryError}</p>}
+                                {categoryMessage && <p role="status" className="text-sm text-primary">{categoryMessage}</p>}
                                 <label className="grid gap-2 text-sm">Foto del producto (opcional)
                                     <input type="url" value={imageUrl} onChange={event => setImageUrl(event.target.value)} placeholder="https://..." className="h-12 rounded-md border border-border bg-background px-3" />
                                     <span className="text-xs text-muted-foreground">Pega un enlace público o elige una foto desde tu computadora. Si lo dejas vacío, se mostrará una imagen de reemplazo.</span>
