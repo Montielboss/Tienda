@@ -1,13 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import { doc, collection, setDoc } from 'firebase/firestore';
-import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
-import { ImagePlus, LogIn, LogOut, LoaderCircle, PackageCheck } from 'lucide-react';
-import { auth, db, storage } from '@/lib/firebase';
+import { LogIn, LogOut, LoaderCircle, PackageCheck } from 'lucide-react';
+import { auth, db } from '@/lib/firebase';
 import { CATEGORIES } from '@/constants/store';
 
 const ADMIN_EMAIL = import.meta.env.VITE_ADMIN_EMAIL?.trim().toLowerCase() ?? '';
-const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 
 export default function AdminProducts() {
     const [user, setUser] = useState<User | null>(null);
@@ -17,12 +15,10 @@ export default function AdminProducts() {
     const [description, setDescription] = useState('');
     const [price, setPrice] = useState('');
     const [category, setCategory] = useState(CATEGORIES[0]);
-    const [image, setImage] = useState<File | null>(null);
+    const [imageUrl, setImageUrl] = useState('');
     const [isSaving, setIsSaving] = useState(false);
     const [message, setMessage] = useState('');
     const [formError, setFormError] = useState('');
-    const imageInput = useRef<HTMLInputElement>(null);
-
     useEffect(() => onAuthStateChanged(auth, nextUser => {
         setUser(nextUser);
         setAuthReady(true);
@@ -53,26 +49,28 @@ export default function AdminProducts() {
             setFormError('Escribe un nombre y un precio válido en pesos.');
             return;
         }
-        if (image && (!image.type.startsWith('image/') || image.size > MAX_IMAGE_SIZE)) {
-            setFormError('La imagen debe ser válida y pesar menos de 5 MB.');
-            return;
+        const image = imageUrl.trim();
+        if (image) {
+            try {
+                const parsedImageUrl = new URL(image);
+                if (parsedImageUrl.protocol !== 'https:' && parsedImageUrl.protocol !== 'http:') {
+                    setFormError('La foto debe tener un enlace público que empiece con http o https.');
+                    return;
+                }
+            } catch {
+                setFormError('Escribe un enlace válido para la foto o deja el campo vacío.');
+                return;
+            }
         }
 
         setIsSaving(true);
         try {
             const productRef = doc(collection(db, 'products'));
-            let imageUrl = '';
-            if (image) {
-                const imageRef = ref(storage, `products/${productRef.id}/${image.name}`);
-                const uploaded = await uploadBytes(imageRef, image, { contentType: image.type });
-                imageUrl = await getDownloadURL(uploaded.ref);
-            }
-
             await setDoc(productRef, {
                 title: title.trim(),
                 description: description.trim(),
                 price: numericPrice,
-                image: imageUrl,
+                image,
                 category,
             });
 
@@ -80,8 +78,7 @@ export default function AdminProducts() {
             setDescription('');
             setPrice('');
             setCategory(CATEGORIES[0]);
-            setImage(null);
-            if (imageInput.current) imageInput.current.value = '';
+            setImageUrl('');
             setMessage('Producto guardado. Ya puede aparecer en la tienda.');
         } catch (error) {
             setFormError(error instanceof Error ? error.message : 'No se pudo guardar el producto.');
@@ -95,7 +92,7 @@ export default function AdminProducts() {
             <div className="mx-auto max-w-2xl">
                 <p className="eyebrow mb-3 text-primary">ADMINISTRACIÓN</p>
                 <h1 className="section-title mb-3">Productos</h1>
-                <p className="mb-8 text-sm text-muted-foreground">Agrega productos, elige su categoría y sube una foto.</p>
+                <p className="mb-8 text-sm text-muted-foreground">Agrega productos, elige su categoría y pega un enlace a la foto.</p>
 
                 {!ADMIN_EMAIL ? (
                     <p role="alert" className="rounded-md border border-destructive/40 p-4 text-sm">
@@ -136,9 +133,9 @@ export default function AdminProducts() {
                                     {CATEGORIES.map(item => <option key={item} value={item}>{item}</option>)}
                                 </select>
                             </label>
-                            <label className="grid gap-2 text-sm">Foto (opcional)
-                                <input ref={imageInput} type="file" accept="image/*" onChange={event => setImage(event.target.files?.[0] ?? null)} className="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-4 file:py-3 file:text-sm" />
-                                <span className="text-xs text-muted-foreground">Máximo 5 MB. Se subirá a Firebase Storage automáticamente.</span>
+                            <label className="grid gap-2 text-sm">Enlace público de la foto (opcional)
+                                <input type="url" value={imageUrl} onChange={event => setImageUrl(event.target.value)} placeholder="https://..." className="h-12 rounded-md border border-border bg-background px-3" />
+                                <span className="text-xs text-muted-foreground">Pega un enlace directo y público a la imagen. Si lo dejas vacío, se mostrará una imagen de reemplazo.</span>
                             </label>
                             {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
                             {message && <p role="status" className="text-sm text-primary">{message}</p>}
@@ -147,7 +144,6 @@ export default function AdminProducts() {
                                 {isSaving ? 'Guardando…' : 'Guardar producto'}
                             </button>
                         </form>
-                        {!image && <div className="mt-6 flex items-center gap-2 text-xs text-muted-foreground"><ImagePlus size={15} /> También puedes guardar el producto sin foto y agregarla después.</div>}
                     </section>
                 )}
             </div>
