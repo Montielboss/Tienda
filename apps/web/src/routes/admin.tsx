@@ -8,7 +8,7 @@ import { CATEGORIES } from '@/constants/store';
 const ADMIN_EMAIL = import.meta.env.VITE_ADMIN_EMAIL?.trim().toLowerCase() ?? '';
 const CLOUDINARY_CLOUD_NAME = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME?.trim() ?? '';
 const CLOUDINARY_UPLOAD_PRESET = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET?.trim() ?? '';
-const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
+const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024;
 
 async function uploadProductImage(file: File): Promise<string> {
     if (!CLOUDINARY_CLOUD_NAME || !CLOUDINARY_UPLOAD_PRESET) {
@@ -18,7 +18,7 @@ async function uploadProductImage(file: File): Promise<string> {
         throw new Error('Elige un archivo de imagen.');
     }
     if (file.size > MAX_IMAGE_SIZE_BYTES) {
-        throw new Error('La foto debe pesar menos de 5 MB.');
+        throw new Error('La foto debe pesar menos de 10 MB.');
     }
 
     const formData = new FormData();
