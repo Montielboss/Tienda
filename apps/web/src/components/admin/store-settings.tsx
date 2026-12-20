@@ -338,9 +338,9 @@ export function StoreSettingsPanel({ userEmail, onSignOut }: StoreSettingsPanelP
                         onClick={openNewPaletteDialog}
                         aria-label="Crear una paleta personalizada"
                         title="Crear paleta"
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
                     >
-                        <Plus size={20} aria-hidden="true" />
+                        <Plus size={16} aria-hidden="true" />
                     </button>
                 </div>
                 {settings.appearance.paletteId === 'custom' && (
