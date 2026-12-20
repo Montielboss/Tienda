@@ -43,6 +43,7 @@ export interface ProductListItem {
   id: string;
   title: string;
   url_handle: string;
+  stockAvailable: number | null;
   image?: string | null;
   price_in_cents: number;
   price_formatted: string;
@@ -78,10 +79,13 @@ export interface CartLine {
   variantId: string;
   title: string;
   variantTitle?: string;
+  stockAvailable?: number | null;
   priceInCents: number;
   currencyInfo?: CurrencyInfo;
   image?: string | null;
   quantity: number;
+  manageInventory?: boolean;
+  donationAmountInCents?: number;
 }
 
 export function cartLineKey(line: Pick<CartLine, "productId" | "variantId">): string {
@@ -136,6 +140,12 @@ function number(value: unknown): number | undefined {
     if (Number.isFinite(parsed)) return parsed;
   }
   return undefined;
+}
+
+export function trackedProductUnits(value: unknown): number | null {
+  const inventory = productData(productData(value).inventory);
+  const units = number(inventory.unitsAvailable);
+  return units !== undefined && Number.isInteger(units) && units >= 0 ? units : null;
 }
 
 function boolean(value: unknown): boolean | undefined {
@@ -247,6 +257,7 @@ function normalizeProduct(id: string, value: unknown): Product {
 
   const image = firstText(data, "image", "image_url", "imagen") ?? null;
   const category = firstText(data, "category", "categoria");
+  const stockAvailable = trackedProductUnits(data);
   const currencyInfo = normalizeCurrencyInfo(data.currency_info, firstText(data, "currency") ?? "MXN");
   const currency = firstText(data, "currency") ?? currencyInfo.code;
   const description = firstText(data, "description", "descripcion") ?? "";
@@ -269,6 +280,7 @@ function normalizeProduct(id: string, value: unknown): Product {
     id,
     title,
     url_handle: urlHandle,
+    stockAvailable,
     ...(image ? { image } : {}),
     ...(category ? { category } : {}),
     price_in_cents: priceInCents,
@@ -335,7 +347,9 @@ function normalizeProduct(id: string, value: unknown): Product {
 
 export async function getProducts(params?: Record<string, unknown>): Promise<{ products: Product[]; count: number }> {
   const snap = await getDocs(collection(db, "products"));
-  const all = snap.docs.map(doc => normalizeProduct(doc.id, doc.data()));
+  const all = snap.docs
+    .map(doc => normalizeProduct(doc.id, doc.data()))
+    .filter(product => product.stockAvailable !== 0);
   const offset = Math.max(0, number(params?.offset) ?? 0);
   const limit = number(params?.limit) ?? all.length;
   return { products: all.slice(offset, offset + limit), count: all.length };
@@ -349,7 +363,7 @@ export async function getProductByHandle(handle: string): Promise<Product> {
   const snap = await getDocs(collection(db, "products"));
   const match = snap.docs
     .map(doc => normalizeProduct(doc.id, doc.data()))
-    .find(product => product.url_handle === handle);
+    .find(product => product.url_handle === handle && product.stockAvailable !== 0);
   if (!match) throw new EcommerceApiError("Producto no encontrado.", 404);
   return match;
 }

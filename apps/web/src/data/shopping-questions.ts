@@ -1,4 +1,3 @@
-import { PAYMENT_NOTICE } from '@/constants/store';
 import type { StoreSettings } from '@/lib/store-settings';
 
 export function publicPaymentNotice(settings: StoreSettings): string {
@@ -7,9 +6,16 @@ export function publicPaymentNotice(settings: StoreSettings): string {
         settings.payments.transfer ? 'transferencia' : '',
     ].filter(Boolean);
 
-    return paymentMethods.length
-        ? `La tienda informa que acepta ${paymentMethods.join(' y ')}. Confirma los detalles directamente con la tienda; el carrito todavía no procesa pagos.`
-        : PAYMENT_NOTICE + ' Cuando estén activas, verás los métodos disponibles aquí.';
+    if (paymentMethods.length === 2) {
+        return 'Pide por WhatsApp y paga como prefieras: efectivo al entregar o transferencia.';
+    }
+    if (paymentMethods[0] === 'efectivo') {
+        return 'Pide por WhatsApp y paga en efectivo al entregar.';
+    }
+    if (paymentMethods[0] === 'transferencia') {
+        return 'Pide por WhatsApp y paga por transferencia.';
+    }
+    return 'Pide por WhatsApp y confirma con la tienda las opciones de pago disponibles.';
 }
 
 export function shoppingQuestionsFor(settings: StoreSettings) {
@@ -25,7 +31,7 @@ export function shoppingQuestionsFor(settings: StoreSettings) {
 
     return [
         { q: '¿Cómo podré pagar?', a: publicPaymentNotice(settings) },
-        { q: '¿La ropa ya está disponible?', a: 'Estamos preparando una colección más amplia. Los artículos y precios actuales son ejemplos; confirmaremos la disponibilidad real antes de abrir los pagos.' },
+        { q: '¿La ropa ya está disponible?', a: 'Consulta los productos disponibles y confirma por WhatsApp cualquier detalle antes de completar tu pedido.' },
         { q: '¿Cómo funcionan los envíos?', a: deliveryAnswer },
         { q: '¿Qué debo saber sobre las proteínas?', a: 'Consulta los ingredientes, alérgenos, porciones y recomendaciones del fabricante. Los suplementos no sustituyen una alimentación equilibrada; si tienes dudas, consulta a un profesional de salud.' },
     ];

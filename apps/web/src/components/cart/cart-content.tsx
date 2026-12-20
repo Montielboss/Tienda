@@ -1,20 +1,35 @@
 import { useEffect } from 'react';
 import { Link } from 'react-router';
-import { ArrowLeft, ArrowUpRight, Minus, Plus, Trash2, ShoppingBag, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Minus, Plus, Trash2, ShoppingBag } from 'lucide-react';
 import { cartLineKey, useCart } from '@/hooks/use-ecommerce-cart';
-import { useEcommerceCheckout } from '@/hooks/use-ecommerce-checkout';
 import { EcommerceTrackingEvent, formatCurrency, trackEcommerceEvent } from '@/api/ecommerce-api';
 import { useStoreSettings } from '@/hooks/use-store-settings';
-import { publicPaymentNotice } from '@/data/shopping-questions';
+import { PaymentNotice } from '@/components/payment-notice';
+import { WhatsAppIcon } from '@/components/whatsapp-icon';
+import { useWhatsAppOrder } from '@/hooks/use-whatsapp-order';
+import { calculateOrderTotals } from '@/lib/whatsapp-orders';
 
 export function CartContent() {
     const cart = useCart();
-    const checkout = useEcommerceCheckout();
+    const order = useWhatsAppOrder();
     const { settings } = useStoreSettings();
-    const shippingDetails = [
-        settings.orders.shippingCost !== null ? `Costo de envío informado: $${settings.orders.shippingCost.toFixed(2)} MXN.` : '',
-        settings.orders.freeShippingFrom !== null ? `Envío gratis desde $${settings.orders.freeShippingFrom.toFixed(2)} MXN.` : '',
-    ].filter(Boolean);
+    const orderLines = cart.lines.map(line => ({
+        productId: line.productId,
+        name: line.title,
+        ...(line.variantTitle ? { variantTitle: line.variantTitle } : {}),
+        quantity: line.quantity,
+        priceInCents: line.priceInCents,
+    }));
+    const totals = calculateOrderTotals(orderLines, settings.orders);
+    const shippingLabel = totals.shippingInCents === null
+        ? 'Por confirmar'
+        : totals.shippingInCents === 0
+            ? 'Gratis'
+            : formatCurrency(totals.shippingInCents, cart.currencyInfo ?? undefined);
+    const stockShortages = cart.lines.filter(line => {
+        const available = cart.getAvailableStock(line);
+        return available !== null && line.quantity > available;
+    });
 
     useEffect(() => {
         if (!cart.isLoading && cart.lines.length) {
@@ -63,38 +78,29 @@ export function CartContent() {
                                             <div className="flex items-center rounded-sm border border-border">
                                                 <button aria-label={`Reducir cantidad de ${line.title}`} className="flex h-10 w-10 items-center justify-center" onClick={() => cart.setQuantity(cartLineKey(line), line.quantity - 1)}><Minus size={13} /></button>
                                                 <span className="w-8 text-center text-xs">{line.quantity}</span>
-                                                <button aria-label={`Aumentar cantidad de ${line.title}`} className="flex h-10 w-10 items-center justify-center" onClick={() => cart.setQuantity(cartLineKey(line), line.quantity + 1)}><Plus size={13} /></button>
+                                                <button aria-label={`Aumentar cantidad de ${line.title}`} className="flex h-10 w-10 items-center justify-center disabled:opacity-40" disabled={cart.getAvailableStock(line) !== null && line.quantity >= (cart.getAvailableStock(line) ?? 0)} onClick={() => cart.setQuantity(cartLineKey(line), line.quantity + 1)}><Plus size={13} /></button>
                                             </div>
                                         )}
                                         <button aria-label={`Eliminar ${line.title}`} className="flex h-10 w-10 items-center justify-center text-muted-foreground hover:text-primary" onClick={() => cart.removeLine(cartLineKey(line),)}><Trash2 size={16} /></button>
                                     </div>
                                 </div>
                                 <p className="text-xs font-medium sm:text-sm">{formatCurrency(line.priceInCents * line.quantity, line.currencyInfo)}</p>
+                                {stockShortages.includes(line) && <p className="mt-2 text-xs text-destructive">Solo quedan {cart.getAvailableStock(line)} unidades disponibles.</p>}
                             </article>
                         ))}
                     </div>
                     <aside className="h-fit rounded-sm bg-muted/60 p-6 md:p-8">
                         <h2 className="mb-7 text-xl font-semibold tracking-tight">Resumen de tu compra</h2>
-                        <div className="flex justify-between text-sm"><span>Subtotal ({cart.itemCount} artículos)</span><span>{formatCurrency(cart.totalInCents, cart.currencyInfo)}</span></div>
-                        <p className="mt-3 text-xs leading-6 text-muted-foreground">
-                            {shippingDetails.length ? shippingDetails.join(' ') : 'El costo de envío todavía no está definido.'}
-                        </p>
-                        {shippingDetails.length > 0 && <p className="mt-2 text-xs leading-5 text-muted-foreground">Estos importes son informativos; el envío aún no se agrega automáticamente al total.</p>}
-                        <div className="mb-6 mt-6 flex justify-between border-t border-border pt-5 text-lg font-semibold"><span>Subtotal</span><span>{formatCurrency(cart.totalInCents, cart.currencyInfo)}</span></div>
-                        <p className="mb-5 whitespace-pre-line rounded-sm border border-border bg-background p-3 text-xs leading-6 text-muted-foreground">
-                            {publicPaymentNotice(settings)}
-                            {settings.payments.transfer && settings.payments.transferDetails ? `\n${settings.payments.transferDetails}` : ''}
-                        </p>
-                        <button className="primary-button w-full" disabled={checkout.isBusy} onClick={() => checkout.start({ locale: 'es' })}>{checkout.isBusy ? 'Preparando pago…' : 'Continuar al pago'}<ArrowUpRight size={17} /></button>
-                        {checkout.error != null && <p role="alert" className="mt-4 text-xs leading-6 text-destructive">No pudimos iniciar el pago. Los pagos pueden no estar habilitados todavía. Tu carrito sigue guardado; inténtalo más tarde.</p>}
-                        {checkout.shortages.length > 0 && (
-                            <div className="mt-4 text-xs leading-6">
-                                <p role="alert">Cambió la disponibilidad:</p>
-                                {checkout.shortages.map(({ line, available }) => <p key={cartLineKey(line)}>{line.title}: {available} disponibles.</p>)}
-                                <button className="outline-button mt-3" onClick={checkout.applyAvailableStock}>Ajustar a las existencias</button>
-                            </div>
-                        )}
-                        <p className="mt-5 flex items-center justify-center gap-2 text-[10px] text-muted-foreground"><ShieldCheck size={14} /> El pago se realiza en el checkout de la tienda.</p>
+                        <div className="flex justify-between text-sm"><span>Subtotal ({cart.itemCount} artículos)</span><span>{formatCurrency(cart.totalInCents, cart.currencyInfo ?? undefined)}</span></div>
+                        <div className="mt-4 flex justify-between text-sm"><span>Envío</span><span>{shippingLabel}</span></div>
+                        <div className="mb-6 mt-6 flex justify-between border-t border-border pt-5 text-lg font-semibold"><span>Total</span><span>{totals.totalInCents === null ? 'Por confirmar' : formatCurrency(totals.totalInCents, cart.currencyInfo ?? undefined)}</span></div>
+                        <div className="mb-5"><PaymentNotice settings={settings} /></div>
+                        <button className="flex min-h-14 w-full items-center justify-center gap-3 rounded-sm bg-[#25D366] px-4 text-base font-bold text-white hover:bg-[#20BD5A] disabled:cursor-not-allowed disabled:opacity-50" disabled={order.isBusy || stockShortages.length > 0} onClick={() => void order.placeOrder(orderLines, 'carrito')}>
+                            <WhatsAppIcon className="h-6 w-6" />{order.isBusy ? 'Registrando pedido…' : 'Realizar pedido'}
+                        </button>
+                        {order.error && <p role="alert" className="mt-4 text-xs leading-6 text-destructive">{order.error}</p>}
+                        {stockShortages.length > 0 && <p role="alert" className="mt-4 text-xs leading-6 text-destructive">Ajusta las cantidades a las existencias disponibles antes de continuar.</p>}
+                        <p className="mt-5 text-center text-[10px] leading-5 text-muted-foreground">Tu pedido quedará pendiente de confirmación por la tienda.</p>
                     </aside>
                 </div>
             )}

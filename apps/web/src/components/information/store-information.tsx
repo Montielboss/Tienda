@@ -1,16 +1,13 @@
 import { Link } from 'react-router';
 import { ArrowLeft } from 'lucide-react';
 import { openCookiePreferences } from '@/lib/cookie-consent';
-import { PAYMENT_NOTICE } from '@/constants/store';
-import { whatsappUrl } from '@/lib/contact-links';
+import { normalizeWhatsAppPhone, whatsappUrl } from '@/lib/contact-links';
 import { useStoreSettings } from '@/hooks/use-store-settings';
+import { PaymentNotice } from '@/components/payment-notice';
 
 export function StoreInformation() {
     const { settings, error } = useStoreSettings();
-    const paymentMethods = [
-        settings.payments.cash ? 'Efectivo' : '',
-        settings.payments.transfer ? 'Transferencia' : '',
-    ].filter(Boolean);
+    const whatsappPhone = normalizeWhatsAppPhone(settings.orders.whatsappPhone);
     const orderDetails = [
         settings.orders.shippingCost !== null ? `Costo de envío: $${settings.orders.shippingCost.toFixed(2)} MXN.` : '',
         settings.orders.freeShippingFrom !== null ? `Envío gratis desde $${settings.orders.freeShippingFrom.toFixed(2)} MXN.` : '',
@@ -33,21 +30,15 @@ export function StoreInformation() {
                     <section>
                         <h2 className="mb-3 text-xl font-semibold text-foreground">Pedidos y entregas</h2>
                         {orderDetails.length ? <ul className="list-disc space-y-1 pl-5">{orderDetails.map(detail => <li key={detail}>{detail}</li>)}</ul> : <p>La información de entregas todavía no está disponible.</p>}
-                        {settings.orders.whatsappPhone && <a className="outline-button mt-4" href={whatsappUrl({ phone: settings.orders.whatsappPhone, text: `Hola, quiero hacer un pedido en ${settings.store.name}.` })} target="_blank" rel="noreferrer">Pedir por WhatsApp</a>}
+                        {whatsappPhone && <a className="outline-button mt-4" href={whatsappUrl({ phone: whatsappPhone, text: `Hola, quiero hacer un pedido en ${settings.store.name}.` })} target="_blank" rel="noreferrer">Pedir por WhatsApp</a>}
                     </section>
                     <section>
                         <h2 className="mb-3 text-xl font-semibold text-foreground">Pagos</h2>
-                        {paymentMethods.length ? (
-                            <>
-                                <p>Métodos informados por la tienda: {paymentMethods.join(' y ')}.</p>
-                                {settings.payments.transfer && settings.payments.transferDetails && <p className="mt-3 whitespace-pre-line">{settings.payments.transferDetails}</p>}
-                                <p className="mt-3">La tienda todavía no procesa pedidos ni pagos desde el carrito. Confirma los detalles directamente con la tienda antes de realizar un pago.</p>
-                            </>
-                        ) : <p>{PAYMENT_NOTICE}</p>}
+                        <PaymentNotice settings={settings} />
                     </section>
                     <section>
                         <h2 className="mb-3 text-xl font-semibold text-foreground">Privacidad y cookies</h2>
-                        <p>El carrito se guarda en tu navegador para conservar tu selección. Al realizar una compra, el checkout de la tienda solicitará los datos necesarios para procesar el pedido. Los datos de tarjeta se introducen en el checkout, no en las páginas de esta tienda.</p>
+                        <p>El carrito se guarda en tu navegador para conservar tu selección. Al realizar un pedido, guardamos su folio, productos, cantidades y total para que la tienda pueda confirmarlo. La conversación se abre en WhatsApp; esta tienda no solicita datos de tarjeta.</p>
                         <p className="mt-3">Puedes aceptar o rechazar las cookies opcionales de analítica, marketing y analítica de la plataforma. Hostinger utiliza Amplitude para entender y mejorar la tienda y el pago sin identificarte directamente.</p>
                         <button className="outline-button mt-4" onClick={openCookiePreferences}>Configurar cookies</button>
                     </section>

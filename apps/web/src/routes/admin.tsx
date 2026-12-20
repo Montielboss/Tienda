@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
-import { Timestamp, collection, doc, getDoc, getDocs, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
-import { ArrowLeft, Copy, Home, ImagePlus, LogIn, LogOut, LoaderCircle, Package, PackageCheck, Pencil, Plus, Settings, ShoppingBag, Store } from 'lucide-react';
+import { Timestamp, collection, doc, getDoc, getDocs, onSnapshot, runTransaction, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { ArrowLeft, BadgeCheck, Bell, Copy, Home, ImagePlus, LogIn, LogOut, LoaderCircle, Minus, Package, PackageCheck, Pencil, Plus, Settings, ShoppingBag, Store, X } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { uploadImageToCloudinary } from '@/lib/cloudinary';
 import { CATEGORIES } from '@/constants/store';
 import { StoreSettingsPanel } from '@/components/admin/store-settings';
+import { useStoreSettings } from '@/hooks/use-store-settings';
+import { trackedProductUnits } from '@/api/ecommerce-api';
 
 const ADMIN_EMAIL = import.meta.env.VITE_ADMIN_EMAIL?.trim().toLowerCase() ?? '';
 const OTHER_CATEGORY = '__create_category__';
@@ -18,10 +20,23 @@ type AdminProduct = {
     price: number | null;
     image: string;
     category: string;
+    stockAvailable: number | null;
     createdAt: number | null;
 };
 
 type AdminTab = 'inicio' | 'productos' | 'ventas' | 'ajustes';
+type StoreOrderProduct = { productId: string; name: string; quantity: number; price: number };
+type StoreOrder = {
+    id: string;
+    folio: string;
+    products: StoreOrderProduct[];
+    subtotal: number;
+    shipping: number | null;
+    total: number | null;
+    status: string;
+    source: string;
+    createdAt: number | null;
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -67,6 +82,7 @@ function toAdminProduct(id: string, value: unknown): AdminProduct {
         price,
         image: firstString(data, ['image', 'image_url', 'imagen']),
         category: firstString(data, ['category', 'categoria']),
+        stockAvailable: trackedProductUnits(data),
         createdAt: productTimestamp(data.createdAt),
     };
 }
@@ -77,10 +93,12 @@ function productUpdatePatch(product: AdminProduct, fields: {
     price: number;
     image: string;
     category: string;
+    stockAvailable: number | null;
 }): Record<string, unknown> {
     const data = product.data;
     const existingKey = (keys: string[], fallback: string) => keys.find(key => key in data) ?? fallback;
     const priceKey = existingKey(['price_in_cents', 'price', 'precio'], 'price');
+    const inventory = isRecord(data.inventory) ? data.inventory : {};
 
     return {
         [existingKey(['title', 'name', 'nombre'], 'title')]: fields.title,
@@ -88,7 +106,80 @@ function productUpdatePatch(product: AdminProduct, fields: {
         [priceKey]: priceKey === 'price_in_cents' ? Math.round(fields.price * 100) : fields.price,
         [existingKey(['image', 'image_url', 'imagen'], 'image')]: fields.image,
         [existingKey(['category', 'categoria'], 'category')]: fields.category,
+        ...(fields.stockAvailable === null ? {} : {
+            inventory: { ...inventory, unitsAvailable: fields.stockAvailable },
+        }),
     };
+}
+
+function toStoreOrder(id: string, value: unknown): StoreOrder {
+    const data = isRecord(value) ? value : {};
+    const products = Array.isArray(data.productos) ? data.productos.flatMap(value => {
+        const product = isRecord(value) ? value : {};
+        const productId = firstString(product, ['productoId', 'productId']);
+        const name = firstString(product, ['nombre', 'name']);
+        const quantity = finiteNumber(product.cantidad ?? product.quantity);
+        const price = finiteNumber(product.precio ?? product.price);
+        return productId && name && quantity !== null && Number.isInteger(quantity) && quantity > 0 && price !== null && price >= 0
+            ? [{ productId, name, quantity, price }]
+            : [];
+    }) : [];
+
+    return {
+        id,
+        folio: firstString(data, ['folio']) || id,
+        products,
+        subtotal: finiteNumber(data.subtotal) ?? 0,
+        shipping: finiteNumber(data.envio),
+        total: finiteNumber(data.total),
+        status: firstString(data, ['estado']),
+        source: firstString(data, ['origen']),
+        createdAt: productTimestamp(data.fecha),
+    };
+}
+
+function formatOrderDate(timestamp: number | null): string {
+    if (timestamp === null) return 'Fecha no disponible';
+    const parts = new Intl.DateTimeFormat('es-MX', {
+        day: 'numeric',
+        month: 'short',
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+    }).formatToParts(new Date(timestamp));
+    const part = (type: Intl.DateTimeFormatPartTypes) => parts.find(item => item.type === type)?.value ?? '';
+    const dayPeriod = part('dayPeriod').replace(/\./g, '').replace(/\s/g, '').toLowerCase();
+    return `${part('day')} ${part('month').replace('.', '')}, ${part('hour')}:${part('minute')} ${dayPeriod}`;
+}
+
+function playOrderNotification() {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate([140, 70, 140]);
+    }
+    if (typeof window === 'undefined' || !('AudioContext' in window)) return;
+
+    let context: AudioContext;
+    try {
+        context = new window.AudioContext();
+    } catch (error) {
+        console.warn('No se pudo iniciar el sonido de pedido nuevo:', error);
+        return;
+    }
+
+    const oscillator = context.createOscillator();
+    const volume = context.createGain();
+    oscillator.frequency.value = 880;
+    volume.gain.value = 0.12;
+    oscillator.connect(volume);
+    volume.connect(context.destination);
+    oscillator.onended = () => { void context.close(); };
+    void context.resume().then(() => {
+        oscillator.start();
+        oscillator.stop(context.currentTime + 0.2);
+    }).catch(error => {
+        console.warn('No se pudo reproducir el sonido de pedido nuevo:', error);
+        void context.close();
+    });
 }
 
 function normalizeCategoryName(value: string): string {
@@ -108,6 +199,7 @@ function uniqueCategoryNames(values: unknown[]): string[] {
 }
 
 export default function AdminProducts() {
+    const { settings } = useStoreSettings();
     const [user, setUser] = useState<User | null>(null);
     const [authReady, setAuthReady] = useState(false);
     const [authError, setAuthError] = useState('');
@@ -122,6 +214,7 @@ export default function AdminProducts() {
     const [title, setTitle] = useState('');
     const [description, setDescription] = useState('');
     const [price, setPrice] = useState('');
+    const [stockUnits, setStockUnits] = useState<number | null>(1);
     const [category, setCategory] = useState(CATEGORIES[0]);
     const [customCategories, setCustomCategories] = useState<string[]>([]);
     const [newCategoryName, setNewCategoryName] = useState('');
@@ -134,6 +227,12 @@ export default function AdminProducts() {
     const [message, setMessage] = useState('');
     const [formError, setFormError] = useState('');
     const [clipboardMessage, setClipboardMessage] = useState('');
+    const [orders, setOrders] = useState<StoreOrder[]>([]);
+    const [ordersLoading, setOrdersLoading] = useState(true);
+    const [ordersError, setOrdersError] = useState('');
+    const [orderActionError, setOrderActionError] = useState('');
+    const [resolvingOrderId, setResolvingOrderId] = useState<string | null>(null);
+    const [alertedOrderId, setAlertedOrderId] = useState<string | null>(null);
     const imageInputRef = useRef<HTMLInputElement>(null);
 
     useEffect(() => onAuthStateChanged(auth, nextUser => {
@@ -146,6 +245,51 @@ export default function AdminProducts() {
     }), []);
 
     const isAdmin = Boolean(ADMIN_EMAIL) && user?.email?.toLowerCase() === ADMIN_EMAIL;
+
+    useEffect(() => {
+        if (!isAdmin) {
+            setOrders([]);
+            setOrdersLoading(false);
+            return;
+        }
+
+        setOrdersLoading(true);
+        setOrdersError('');
+        let hasServerBaseline = false;
+        const unsubscribe = onSnapshot(
+            collection(db, 'pedidos'),
+            { includeMetadataChanges: true },
+            snapshot => {
+                const nextOrders = snapshot.docs
+                    .map(orderDoc => toStoreOrder(orderDoc.id, orderDoc.data()))
+                    .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+                const pendingIds = new Set(nextOrders.filter(order => order.status === 'pendiente').map(order => order.id));
+                setOrders(nextOrders);
+                setOrdersLoading(false);
+                setAlertedOrderId(current => current && pendingIds.has(current) ? current : null);
+
+                if (snapshot.metadata.fromCache) return;
+                if (!hasServerBaseline) {
+                    hasServerBaseline = true;
+                    return;
+                }
+
+                const newlyCreated = snapshot.docChanges().find(change => (
+                    change.type === 'added' && change.doc.data().estado === 'pendiente'
+                ));
+                if (newlyCreated) {
+                    setAlertedOrderId(newlyCreated.doc.id);
+                    playOrderNotification();
+                }
+            },
+            error => {
+                setOrdersError(error instanceof Error ? error.message : 'No se pudieron sincronizar los pedidos.');
+                setOrdersLoading(false);
+            },
+        );
+
+        return () => unsubscribe();
+    }, [isAdmin]);
 
     useEffect(() => {
         if (!isAdmin) return;
@@ -202,6 +346,7 @@ export default function AdminProducts() {
         setTitle('');
         setDescription('');
         setPrice('');
+        setStockUnits(1);
         setCategory(CATEGORIES[0]);
         setImageUrl('');
         setNewCategoryName('');
@@ -227,6 +372,7 @@ export default function AdminProducts() {
         setTitle(product.title === 'Producto sin nombre' ? '' : product.title);
         setDescription(product.description);
         setPrice(product.price === null ? '' : String(product.price));
+        setStockUnits(product.stockAvailable);
         setCategory(product.category || CATEGORIES[0]);
         setImageUrl(product.image);
         if (product.category) {
@@ -312,6 +458,7 @@ export default function AdminProducts() {
                     price: numericPrice,
                     image,
                     category,
+                    stockAvailable: stockUnits,
                 }));
                 setMessage('Producto actualizado.');
             } else {
@@ -322,6 +469,7 @@ export default function AdminProducts() {
                     price: numericPrice,
                     image,
                     category,
+                    inventory: { unitsAvailable: stockUnits ?? 1 },
                     createdAt: serverTimestamp(),
                 });
                 setMessage('Producto guardado. Ya puede aparecer en la tienda.');
@@ -333,6 +481,70 @@ export default function AdminProducts() {
             setFormError(error instanceof Error ? error.message : 'No se pudo guardar el producto.');
         } finally {
             setIsSaving(false);
+        }
+    }
+
+    async function resolveOrder(order: StoreOrder, nextStatus: 'aceptado' | 'rechazado') {
+        setOrderActionError('');
+        setResolvingOrderId(order.id);
+        try {
+            await runTransaction(db, async transaction => {
+                const orderRef = doc(db, 'pedidos', order.id);
+                const orderSnapshot = await transaction.get(orderRef);
+                if (!orderSnapshot.exists()) throw new Error('El pedido ya no existe.');
+                const currentOrder = toStoreOrder(orderSnapshot.id, orderSnapshot.data());
+                if (currentOrder.status !== 'pendiente') throw new Error('Este pedido ya fue atendido.');
+
+                if (nextStatus === 'rechazado') {
+                    transaction.update(orderRef, { estado: 'rechazado' });
+                    return;
+                }
+
+                if (!currentOrder.products.length) throw new Error('El pedido no contiene productos válidos.');
+                const requiredUnits = new Map<string, { name: string; quantity: number }>();
+                for (const product of currentOrder.products) {
+                    const existing = requiredUnits.get(product.productId);
+                    requiredUnits.set(product.productId, {
+                        name: product.name,
+                        quantity: (existing?.quantity ?? 0) + product.quantity,
+                    });
+                }
+
+                const requestedProducts = [...requiredUnits];
+                const productReferences = requestedProducts.map(([productId]) => doc(db, 'products', productId));
+                const productSnapshots = await Promise.all(productReferences.map(reference => transaction.get(reference)));
+                const stockUpdates: { reference: typeof productReferences[number]; inventory: Record<string, unknown>; units: number }[] = [];
+
+                productSnapshots.forEach((productSnapshot, index) => {
+                    const required = requestedProducts[index]?.[1];
+                    const reference = productReferences[index];
+                    if (!required || !reference) throw new Error('No pudimos comprobar todas las existencias del pedido.');
+                    if (!productSnapshot.exists()) throw new Error(`No encontramos el producto "${required.name}".`);
+                    const data = productSnapshot.data();
+                    const available = trackedProductUnits(data);
+                    if (available === null) return;
+                    if (available < required.quantity) {
+                        throw new Error(`No hay suficientes unidades de "${required.name}": quedan ${available}. No se descontó el pedido.`);
+                    }
+                    stockUpdates.push({
+                        reference,
+                        inventory: isRecord(data.inventory) ? data.inventory : {},
+                        units: available - required.quantity,
+                    });
+                });
+
+                for (const stockUpdate of stockUpdates) {
+                    transaction.update(stockUpdate.reference, {
+                        inventory: { ...stockUpdate.inventory, unitsAvailable: stockUpdate.units },
+                    });
+                }
+                transaction.update(orderRef, { estado: 'aceptado' });
+            });
+            if (nextStatus === 'aceptado') setRefreshKey(current => current + 1);
+        } catch (error) {
+            setOrderActionError(error instanceof Error ? error.message : 'No se pudo actualizar el pedido.');
+        } finally {
+            setResolvingOrderId(null);
         }
     }
 
@@ -375,6 +587,12 @@ export default function AdminProducts() {
     const incompleteProductCount = dashboardProducts.filter(product => !product.image || product.price === null || product.price < 0).length;
     const adminName = user?.displayName?.trim().split(/\s+/)[0] || user?.email?.split('@')[0] || 'admin';
     const recentProducts = dashboardProducts.slice(0, 5);
+    const pendingOrders = orders.filter(order => order.status === 'pendiente');
+    const salesOrders = orders.filter(order => order.status === 'aceptado' || order.status === 'rechazado');
+    const totalSales = orders
+        .filter(order => order.status === 'aceptado')
+        .reduce((total, order) => total + (order.total ?? 0), 0);
+    const alertedOrder = orders.find(order => order.id === alertedOrderId && order.status === 'pendiente');
 
     return (
         <main className="min-h-[100dvh] bg-muted/30 pb-24">
@@ -403,9 +621,16 @@ export default function AdminProducts() {
                 ) : (
                     <>
                         <header className="mb-6 flex items-start justify-between gap-3">
-                            <div>
-                                <p className="eyebrow mb-2 text-muted-foreground">IMPULSO MARKET</p>
-                                <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Hola, {adminName}</h1>
+                            <div className="flex min-w-0 items-center gap-3">
+                                {settings.store.logoUrl ? (
+                                    <img src={settings.store.logoUrl} alt={`Logo de ${settings.store.name}`} className="h-12 w-12 shrink-0 rounded-xl border border-border object-cover" />
+                                ) : (
+                                    <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary text-lg font-bold text-primary-foreground">{settings.store.name.charAt(0).toLocaleUpperCase()}</span>
+                                )}
+                                <div className="min-w-0">
+                                    <p className="eyebrow mb-1 truncate text-muted-foreground">{settings.store.name.toLocaleUpperCase()}</p>
+                                    <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Hola, {adminName}</h1>
+                                </div>
                             </div>
                             <button type="button" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-background" aria-label="Cerrar sesión" onClick={() => signOut(auth)}><LogOut size={18} /></button>
                         </header>
@@ -413,6 +638,50 @@ export default function AdminProducts() {
                         {message && <p role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{message}</p>}
                         {clipboardMessage && <p role="status" className="mb-4 rounded-lg border border-border bg-background p-3 text-sm">{clipboardMessage}</p>}
                         {dashboardError && <div role="alert" className="mb-4 rounded-lg border border-destructive/40 bg-background p-4 text-sm">{dashboardError}</div>}
+                        {ordersError && <div role="alert" className="mb-4 rounded-lg border border-destructive/40 bg-background p-4 text-sm">No se pudieron cargar los pedidos: {ordersError}</div>}
+                        {orderActionError && <div role="alert" className="mb-4 rounded-lg border border-destructive/40 bg-background p-4 text-sm">{orderActionError}</div>}
+
+                        {alertedOrder && (
+                            <div role="alert" aria-live="assertive" className="fixed inset-x-3 top-3 z-[60] mx-auto flex max-w-xl items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-background p-3 shadow-xl sm:px-5">
+                                <p className="flex min-w-0 items-center gap-2 text-sm font-semibold"><Bell size={18} className="shrink-0 text-emerald-600" /><span className="truncate">Pedido pendiente, Folio: {alertedOrder.folio}</span></p>
+                                <button type="button" className="min-h-10 shrink-0 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground" onClick={() => document.getElementById('pending-orders')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Ver</button>
+                            </div>
+                        )}
+
+                        {pendingOrders.length > 0 && (
+                            <section id="pending-orders" className="mb-6 scroll-mt-4 rounded-2xl border border-amber-300 bg-amber-50/80 p-4 sm:p-5">
+                                <div className="mb-4 flex items-center justify-between gap-3">
+                                    <div>
+                                        <h2 className="text-lg font-bold text-amber-950">Pedidos por confirmar ({pendingOrders.length})</h2>
+                                        <p className="mt-1 text-xs text-amber-900">Confirma cada pedido para actualizar las existencias.</p>
+                                    </div>
+                                    {ordersLoading && <LoaderCircle size={18} className="animate-spin text-amber-800" />}
+                                </div>
+                                <div className="grid gap-3">
+                                    {pendingOrders.map(order => (
+                                        <article key={order.id} className="rounded-xl border border-amber-200 bg-background p-4">
+                                            <div className="flex items-start justify-between gap-3">
+                                                <strong className="text-sm font-bold">{order.folio}</strong>
+                                                <time className="shrink-0 text-[10px] text-muted-foreground">{formatOrderDate(order.createdAt)}</time>
+                                            </div>
+                                            <ul className="mt-3 grid gap-1 text-sm">
+                                                {order.products.map((product, index) => <li key={`${product.productId}-${index}`}>{product.quantity} × {product.name}</li>)}
+                                            </ul>
+                                            <p className="mt-3 text-xl font-bold">{order.total === null ? 'Total por confirmar' : formatProductPrice(order.total)}</p>
+                                            {order.shipping === null && <p className="mt-1 text-xs text-muted-foreground">Envío por confirmar</p>}
+                                            <div className="mt-4 grid grid-cols-2 gap-2">
+                                                <button type="button" className="flex min-h-12 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-3 text-sm font-bold text-white disabled:opacity-50" disabled={resolvingOrderId === order.id} onClick={() => void resolveOrder(order, 'aceptado')}>
+                                                    {resolvingOrderId === order.id ? <LoaderCircle size={16} className="animate-spin" /> : <BadgeCheck size={17} />} Aceptar
+                                                </button>
+                                                <button type="button" className="flex min-h-12 items-center justify-center gap-2 rounded-lg bg-rose-600 px-3 text-sm font-bold text-white disabled:opacity-50" disabled={resolvingOrderId === order.id} onClick={() => void resolveOrder(order, 'rechazado')}>
+                                                    {resolvingOrderId === order.id ? <LoaderCircle size={16} className="animate-spin" /> : <X size={17} />} Rechazar
+                                                </button>
+                                            </div>
+                                        </article>
+                                    ))}
+                                </div>
+                            </section>
+                        )}
 
                         {activeTab === 'inicio' && (
                             <div className="grid gap-6">
@@ -505,6 +774,15 @@ export default function AdminProducts() {
                                             <label className="grid gap-2 text-sm font-medium">Precio en pesos
                                                 <input required type="number" min="0" step="0.01" value={price} onChange={event => setPrice(event.target.value)} className="h-12 rounded-lg border border-border bg-background px-3" />
                                             </label>
+                                            <div className="grid gap-2 text-sm font-medium">
+                                                <span>Unidades disponibles</span>
+                                                <div className="flex w-fit items-center rounded-lg border border-border bg-background">
+                                                    <button type="button" aria-label="Restar una unidad" className="flex h-11 w-11 items-center justify-center disabled:opacity-40" disabled={stockUnits === null || stockUnits <= 0} onClick={() => setStockUnits(current => current === null ? null : Math.max(0, current - 1))}><Minus size={16} /></button>
+                                                    <span aria-live="polite" className="min-w-20 px-3 text-center font-semibold">{stockUnits === null ? 'Sin límite' : stockUnits}</span>
+                                                    <button type="button" aria-label="Agregar una unidad" className="flex h-11 w-11 items-center justify-center" onClick={() => setStockUnits(current => current === null ? 1 : current + 1)}><Plus size={16} /></button>
+                                                </div>
+                                                <span className="text-xs font-normal text-muted-foreground">Los productos antiguos sin unidades registradas se consideran disponibles.</span>
+                                            </div>
                                             <label className="grid gap-2 text-sm font-medium">Categoría
                                                 <select value={category} onChange={event => {
                                                     setCategory(event.target.value);
@@ -561,6 +839,10 @@ export default function AdminProducts() {
                                                 <div className="min-w-0 flex-1">
                                                     <h3 className="truncate text-sm font-semibold">{product.title}</h3>
                                                     <p className="mt-1 text-xs text-muted-foreground">{product.price === null ? 'Sin precio' : formatProductPrice(product.price)}{product.category ? ` · ${product.category}` : ''}</p>
+                                                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px]">
+                                                        {product.stockAvailable === 0 && <span className="rounded-full bg-rose-100 px-2 py-1 font-semibold text-rose-800">Agotado</span>}
+                                                        <span className={product.stockAvailable === 0 ? 'text-rose-700' : 'text-muted-foreground'}>{product.stockAvailable === null ? 'Unidades: sin límite' : `Unidades: ${product.stockAvailable}`}</span>
+                                                    </div>
                                                 </div>
                                                 <button type="button" onClick={() => openProductEditor(product)} className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-border" aria-label={`Editar ${product.title}`}><Pencil size={17} /></button>
                                             </article>
@@ -573,10 +855,42 @@ export default function AdminProducts() {
                         )}
 
                         {activeTab === 'ventas' && (
-                            <section className="rounded-2xl border border-border bg-background p-6 text-center sm:p-10">
-                                <ShoppingBag size={30} className="mx-auto mb-4 text-muted-foreground" />
-                                <h2 className="text-xl font-bold">Ventas</h2>
-                                <p className="mt-2 text-sm leading-6 text-muted-foreground">Todavía no hay pedidos registrados. Cuando conectemos los pedidos, aparecerán aquí.</p>
+                            <section className="grid gap-4">
+                                <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
+                                    <p className="text-sm font-semibold text-emerald-900">Total vendido</p>
+                                    <p className="mt-2 text-3xl font-bold text-emerald-950">{formatProductPrice(totalSales)}</p>
+                                    <p className="mt-1 text-xs text-emerald-800">Suma únicamente pedidos aceptados.</p>
+                                </div>
+                                <div className="flex items-center justify-between gap-3">
+                                    <h2 className="text-xl font-bold">Historial de pedidos</h2>
+                                    {ordersLoading && <LoaderCircle size={18} className="animate-spin text-muted-foreground" />}
+                                </div>
+                                {salesOrders.length ? (
+                                    <div className="grid gap-3">
+                                        {salesOrders.map(order => (
+                                            <article key={order.id} className={`rounded-xl border bg-background p-4 ${order.status === 'aceptado' ? 'border-emerald-200' : 'border-border'}`}>
+                                                <div className="flex items-start justify-between gap-3">
+                                                    <strong className="text-sm font-bold">{order.folio}</strong>
+                                                    <time className="shrink-0 text-[10px] text-muted-foreground">{formatOrderDate(order.createdAt)}</time>
+                                                </div>
+                                                <ul className="mt-3 grid gap-1 text-sm">
+                                                    {order.products.map((product, index) => <li key={`${product.productId}-${index}`}>{product.quantity} × {product.name}</li>)}
+                                                </ul>
+                                                <div className="mt-3 flex items-center justify-between gap-3">
+                                                    <p className="text-xl font-bold">{order.total === null ? 'Total por confirmar' : formatProductPrice(order.total)}</p>
+                                                    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${order.status === 'aceptado' ? 'bg-emerald-100 text-emerald-800' : 'bg-muted text-muted-foreground'}`}>
+                                                        {order.status === 'aceptado' ? <BadgeCheck size={14} /> : <X size={14} />}
+                                                        {order.status === 'aceptado' ? 'Aceptado' : 'Rechazado'}
+                                                    </span>
+                                                </div>
+                                            </article>
+                                        ))}
+                                    </div>
+                                ) : ordersLoading ? (
+                                    <p role="status" className="rounded-xl border border-border bg-background p-5 text-sm text-muted-foreground">Cargando ventas…</p>
+                                ) : (
+                                    <p className="rounded-xl border border-dashed border-border bg-background p-5 text-sm text-muted-foreground">Todavía no hay pedidos aceptados o rechazados.</p>
+                                )}
                             </section>
                         )}
 
@@ -584,7 +898,6 @@ export default function AdminProducts() {
                             <section className="grid gap-4">
                                 <h2 className="text-xl font-bold">Ajustes</h2>
                                 <StoreSettingsPanel userEmail={user.email ?? ''} onSignOut={() => signOut(auth)} />
-                                <p className="text-center text-xs text-muted-foreground">Las demás opciones de la tienda estarán aquí en el Paso 2.</p>
                             </section>
                         )}
                     </>
@@ -605,7 +918,10 @@ export default function AdminProducts() {
                                 if (id !== 'productos') setEditorOpen(false);
                                 setClipboardMessage('');
                             }} aria-current={activeTab === id ? 'page' : undefined} className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg text-[11px] font-medium ${activeTab === id ? 'text-primary' : 'text-muted-foreground'}`}>
-                                <Icon size={20} strokeWidth={activeTab === id ? 2.5 : 1.8} />
+                                <span className="relative">
+                                    <Icon size={20} strokeWidth={activeTab === id ? 2.5 : 1.8} />
+                                    {id === 'ventas' && pendingOrders.length > 0 && <span className="absolute -right-3 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-bold text-white">{pendingOrders.length}</span>}
+                                </span>
                                 {label}
                             </button>
                         ))}

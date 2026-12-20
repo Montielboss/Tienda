@@ -9,7 +9,10 @@ import {
     type ProductListItem,
     type ProductVariant,
     trackEcommerceEvent,
+    trackedProductUnits,
 } from '@/api/ecommerce-api';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 
 export type { CartLine };
 export { cartLineKey };
@@ -27,7 +30,7 @@ export const cartLineFromVariant = ({
     quantity = 1,
     donationAmountInCents,
 }: {
-    product: Pick<ProductListItem, 'id' | 'title' | 'image' | 'variants'>;
+    product: Pick<ProductListItem, 'id' | 'title' | 'image' | 'variants' | 'stockAvailable'>;
     variant: ProductVariant;
     quantity?: number;
     donationAmountInCents?: number;
@@ -35,6 +38,7 @@ export const cartLineFromVariant = ({
     productId: product.id,
     variantId: variant.id,
     title: product.title,
+    stockAvailable: product.stockAvailable,
     ...(product.variants.length > 1 && variant.title ? { variantTitle: variant.title } : {}),
     priceInCents: donationAmountInCents ?? variant.sale_price_in_cents ?? variant.price_in_cents,
     currencyInfo: variant.currency_info,
@@ -72,7 +76,9 @@ const readStoredLines = (): CartLine[] => {
             line !== null && typeof line === 'object'
             && typeof line.productId === 'string' && typeof line.variantId === 'string'
             && typeof line.title === 'string' && Number.isFinite(line.priceInCents)
-            && Number.isInteger(line.quantity) && line.quantity > 0) : [];
+            && Number.isInteger(line.quantity) && line.quantity > 0
+            && (line.stockAvailable === undefined || line.stockAvailable === null
+                || (typeof line.stockAvailable === 'number' && Number.isInteger(line.stockAvailable) && line.stockAvailable >= 0))) : [];
     } catch {
         return [];
     }
@@ -89,6 +95,7 @@ type CartContextValue = {
     addLine: (line: NewCartLine) => void;
     setQuantity: (key: string, quantity: number) => void;
     removeLine: (key: string) => void;
+    getAvailableStock: (line: Pick<CartLine, 'productId' | 'stockAvailable'>) => number | null;
     /** Stable across renders, so `/checkout/success` can call it from an effect. */
     clear: () => void;
 };
@@ -108,7 +115,31 @@ const CartContext = createContext<CartContextValue | null>(null);
 export function CartProvider({ children }: { children: ReactNode }) {
     const [lines, setLines] = useState<CartLine[]>([]);
     const [isLoading, setIsLoading] = useState(true);
+    const [stockByProductId, setStockByProductId] = useState<Record<string, number | null>>({});
     const linesRef = useRef(lines);
+    const watchedProductIdsKey = useMemo(
+        () => [...new Set(lines.map(line => line.productId))].sort().join('\u0000'),
+        [lines],
+    );
+
+    useEffect(() => {
+        const productIds = watchedProductIdsKey ? watchedProductIdsKey.split('\u0000') : [];
+        setStockByProductId(current => Object.fromEntries(
+            Object.entries(current).filter(([productId]) => productIds.includes(productId)),
+        ));
+        if (!productIds.length) return;
+
+        const unsubscribers = productIds.map(productId => onSnapshot(
+            doc(db, 'products', productId),
+            snapshot => setStockByProductId(current => ({
+                ...current,
+                [productId]: snapshot.exists() ? trackedProductUnits(snapshot.data()) : 0,
+            })),
+            error => console.error(`No se pudo actualizar el inventario de ${productId}:`, error),
+        ));
+
+        return () => unsubscribers.forEach(unsubscribe => unsubscribe());
+    }, [watchedProductIdsKey]);
 
     // Commit state, the callback snapshot and storage together. Waiting for an
     // effect could lose a newly added line when the shopper immediately navigates.
@@ -146,17 +177,21 @@ export function CartProvider({ children }: { children: ReactNode }) {
         const line: CartLine = { ...newLine, quantity };
         const key = cartLineKey(line);
         const existing = linesRef.current.find(current => cartLineKey(current) === key);
+        const available = Object.hasOwn(stockByProductId, line.productId)
+            ? stockByProductId[line.productId]
+            : line.stockAvailable ?? null;
 
         if (existing && line.donationAmountInCents) {
             return;
         }
+        if (available !== null && (existing?.quantity ?? 0) + quantity > available) return;
 
         const current = linesRef.current;
         commit(existing
             ? current.map(item => (cartLineKey(item) === key ? { ...item, quantity: item.quantity + quantity } : item))
             : [...current, line]);
         reportCartEvent(EcommerceTrackingEvent.AddToCart, line, quantity);
-    }, [commit]);
+    }, [commit, stockByProductId]);
 
     const removeLine = useCallback((key: string) => {
         const line = linesRef.current.find(current => cartLineKey(current) === key);
@@ -182,14 +217,23 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
             return;
         }
+        const available = Object.hasOwn(stockByProductId, line.productId)
+            ? stockByProductId[line.productId]
+            : line.stockAvailable ?? null;
+        if (available !== null && nextQuantity > available) return;
 
         const delta = nextQuantity - line.quantity;
 
         commit(linesRef.current.map(item => (cartLineKey(item) === key ? { ...item, quantity: nextQuantity } : item)));
         reportCartEvent(delta > 0 ? EcommerceTrackingEvent.AddToCart : EcommerceTrackingEvent.RemoveFromCart, line, Math.abs(delta));
-    }, [removeLine, commit]);
+    }, [removeLine, commit, stockByProductId]);
 
     const clear = useCallback(() => commit([]), [commit]);
+    const getAvailableStock = useCallback((line: Pick<CartLine, 'productId' | 'stockAvailable'>) => (
+        Object.hasOwn(stockByProductId, line.productId)
+            ? stockByProductId[line.productId]
+            : line.stockAvailable ?? null
+    ), [stockByProductId]);
 
     const value = useMemo<CartContextValue>(() => ({
         lines,
@@ -200,8 +244,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
         addLine,
         setQuantity,
         removeLine,
+        getAvailableStock,
         clear,
-    }), [lines, isLoading, addLine, setQuantity, removeLine, clear]);
+    }), [lines, isLoading, addLine, setQuantity, removeLine, getAvailableStock, clear]);
 
     return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

@@ -7,6 +7,29 @@ service cloud.firestore {
         && request.auth.token.email_verified == true;
     }
 
+    function isValidFolio(folio) {
+      return folio.matches('^#[A-HJ-NP-Z2-9]{6}$');
+    }
+
+    function isValidPendingOrder(orderId) {
+      let order = request.resource.data;
+      return isValidFolio(orderId)
+        && order.keys().hasAll(['folio', 'productos', 'subtotal', 'envio', 'total', 'estado', 'fecha', 'origen'])
+        && order.keys().hasOnly(['folio', 'productos', 'subtotal', 'envio', 'total', 'estado', 'fecha', 'origen'])
+        && order.folio == orderId
+        && order.estado == 'pendiente'
+        && order.fecha == request.time
+        && order.origen in ['carrito', 'compra directa']
+        && order.productos is list
+        && order.productos.size() > 0
+        && order.productos.size() <= 30
+        && order.subtotal is number
+        && order.subtotal >= 0
+        && (order.envio == null || (order.envio is number && order.envio >= 0))
+        && (order.total == null || (order.total is number && order.total >= 0))
+        && getAfter(/databases/$(database)/documents/foliosUsados/$(orderId)).data.folio == orderId;
+    }
+
     match /products/{productId} {
       allow read: if true;
       allow create, update, delete: if isStoreAdmin();
@@ -20,6 +43,29 @@ service cloud.firestore {
     match /categories/{categoryId} {
       allow read: if true;
       allow create, update, delete: if isStoreAdmin();
+    }
+
+    match /pedidos/{orderId} {
+      allow get, list: if isStoreAdmin();
+      allow create: if isValidPendingOrder(orderId);
+      allow update: if isStoreAdmin()
+        && resource.data.estado == 'pendiente'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado'])
+        && request.resource.data.estado in ['aceptado', 'rechazado'];
+      allow delete: if false;
+    }
+
+    match /foliosUsados/{folio} {
+      allow get: if true;
+      allow list: if isStoreAdmin();
+      allow create: if isValidFolio(folio)
+        && request.resource.data.keys().hasAll(['folio', 'fecha'])
+        && request.resource.data.keys().hasOnly(['folio', 'fecha'])
+        && request.resource.data.folio == folio
+        && request.resource.data.fecha == request.time
+        && getAfter(/databases/$(database)/documents/pedidos/$(folio)).data.folio == folio
+        && getAfter(/databases/$(database)/documents/pedidos/$(folio)).data.estado == 'pendiente';
+      allow update, delete: if false;
     }
   }
 }
