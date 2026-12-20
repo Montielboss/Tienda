@@ -4,7 +4,7 @@ const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024;
 
 export async function uploadImageToCloudinary(file: File): Promise<string> {
     if (!CLOUDINARY_CLOUD_NAME || !CLOUDINARY_UPLOAD_PRESET) {
-        throw new Error('Falta configurar Cloudinary en las variables de entorno de Netlify.');
+        throw new Error('Configura VITE_CLOUDINARY_CLOUD_NAME y VITE_CLOUDINARY_UPLOAD_PRESET antes de compilar.');
     }
     if (!file.type.startsWith('image/')) {
         throw new Error('Elige un archivo de imagen.');

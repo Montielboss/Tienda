@@ -381,7 +381,7 @@ export default function AdminProducts() {
             <div className="mx-auto w-full max-w-3xl px-4 pb-8 pt-6 sm:px-6">
                 {!ADMIN_EMAIL ? (
                     <p role="alert" className="rounded-xl border border-destructive/40 bg-background p-4 text-sm">
-                        Falta configurar VITE_ADMIN_EMAIL en las variables de entorno de Netlify.
+                        Falta configurar VITE_ADMIN_EMAIL antes de compilar la aplicación.
                     </p>
                 ) : !authReady ? (
                     <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle size={16} className="animate-spin" /> Comprobando sesión…</p>
