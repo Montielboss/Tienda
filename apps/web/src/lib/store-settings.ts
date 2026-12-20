@@ -18,12 +18,23 @@ export type CustomStorePalette = {
 
 export type StoreTextSection =
     | 'header'
+    | 'header-banner'
+    | 'header-nav'
+    | 'product-actions'
     | 'hero-left'
     | 'hero-right'
+    | 'hero-image'
+    | 'hero-bottom'
+    | 'category-rail'
+    | 'category-rows'
+    | 'coming-soon-left'
+    | 'coming-soon-right'
+    | 'faq-kicker'
     | 'faq-intro'
     | 'faq-list'
     | 'faq-answers'
-    | 'footer';
+    | 'footer'
+    | 'footer-links';
 
 export type StoreTextFont = 'archivo' | 'arial' | 'georgia' | 'system' | 'trebuchet';
 export type StoreTextSize = 'small' | 'medium' | 'large';
@@ -47,6 +58,9 @@ export type StoreSettings = {
         logoUrl: string;
         coverUrl: string;
         description: string;
+    };
+    catalog: {
+        showOutOfStock: boolean;
     };
     contentBlocks: StoreTextBlock[];
     orders: {
@@ -96,6 +110,57 @@ const FIXED_TEXT_BLOCKS: Omit<StoreTextBlock, 'text'>[] = [
     { id: 'footer-tagline', font: 'archivo', color: 'var(--muted-foreground)', size: 'small', bold: false, order: 0, fixed: true, section: 'footer', customized: false },
 ];
 
+const ADDITIONAL_FIXED_TEXT_BLOCKS: Omit<StoreTextBlock, 'text'>[] = [
+    { id: 'header-banner', font: 'archivo', color: 'var(--primary-foreground)', size: 'small', bold: true, order: 0, fixed: true, section: 'header-banner', customized: false },
+    { id: 'nav-home', font: 'archivo', color: 'var(--foreground)', size: 'small', bold: false, order: 0, fixed: true, section: 'header-nav', customized: false },
+    { id: 'nav-shop', font: 'archivo', color: 'var(--foreground)', size: 'small', bold: false, order: 1, fixed: true, section: 'header-nav', customized: false },
+    { id: 'nav-proteins', font: 'archivo', color: 'var(--foreground)', size: 'small', bold: false, order: 2, fixed: true, section: 'header-nav', customized: false },
+    { id: 'nav-coming-soon', font: 'archivo', color: 'var(--foreground)', size: 'small', bold: false, order: 3, fixed: true, section: 'header-nav', customized: false },
+    { id: 'nav-cart-label', font: 'archivo', color: 'var(--foreground)', size: 'small', bold: false, order: 4, fixed: true, section: 'header-nav', customized: false },
+    { id: 'product-stock-prefix', font: 'archivo', color: 'var(--foreground)', size: 'small', bold: true, order: 0, fixed: true, section: 'product-actions', customized: false },
+    { id: 'product-add-to-cart', font: 'archivo', color: 'var(--primary-foreground)', size: 'small', bold: true, order: 1, fixed: true, section: 'product-actions', customized: false },
+    { id: 'product-buy-now', font: 'archivo', color: '#FFFFFF', size: 'small', bold: true, order: 2, fixed: true, section: 'product-actions', customized: false },
+    { id: 'hero-cta', font: 'archivo', color: 'var(--primary-foreground)', size: 'small', bold: true, order: 2, fixed: true, section: 'hero-right', customized: false },
+    { id: 'hero-image-kicker', font: 'archivo', color: '#36444d', size: 'small', bold: true, order: 0, fixed: true, section: 'hero-image', customized: false },
+    { id: 'hero-image-title', font: 'archivo', color: '#36444d', size: 'large', bold: false, order: 1, fixed: true, section: 'hero-image', customized: false },
+    { id: 'hero-image-badge', font: 'archivo', color: '#36444d', size: 'small', bold: false, order: 2, fixed: true, section: 'hero-image', customized: false },
+    { id: 'hero-bottom-tagline', font: 'archivo', color: 'var(--muted-foreground)', size: 'small', bold: true, order: 0, fixed: true, section: 'hero-bottom', customized: false },
+    { id: 'hero-bottom-link', font: 'archivo', color: 'var(--foreground)', size: 'small', bold: false, order: 1, fixed: true, section: 'hero-bottom', customized: false },
+    { id: 'category-proteins-title', font: 'archivo', color: 'var(--foreground)', size: 'medium', bold: true, order: 0, fixed: true, section: 'category-rail', customized: false },
+    { id: 'category-proteins-subtitle', font: 'archivo', color: 'var(--muted-foreground)', size: 'small', bold: false, order: 1, fixed: true, section: 'category-rail', customized: false },
+    { id: 'category-clothing-title', font: 'archivo', color: 'var(--foreground)', size: 'medium', bold: true, order: 2, fixed: true, section: 'category-rail', customized: false },
+    { id: 'category-clothing-subtitle', font: 'archivo', color: 'var(--muted-foreground)', size: 'small', bold: false, order: 3, fixed: true, section: 'category-rail', customized: false },
+    { id: 'category-technology-title', font: 'archivo', color: 'var(--foreground)', size: 'medium', bold: true, order: 4, fixed: true, section: 'category-rail', customized: false },
+    { id: 'category-technology-subtitle', font: 'archivo', color: 'var(--muted-foreground)', size: 'small', bold: false, order: 5, fixed: true, section: 'category-rail', customized: false },
+    { id: 'category-accessories-title', font: 'archivo', color: 'var(--foreground)', size: 'medium', bold: true, order: 6, fixed: true, section: 'category-rail', customized: false },
+    { id: 'category-accessories-subtitle', font: 'archivo', color: 'var(--muted-foreground)', size: 'small', bold: false, order: 7, fixed: true, section: 'category-rail', customized: false },
+    { id: 'category-sneakers-title', font: 'archivo', color: 'var(--foreground)', size: 'medium', bold: true, order: 8, fixed: true, section: 'category-rail', customized: false },
+    { id: 'category-sneakers-subtitle', font: 'archivo', color: 'var(--muted-foreground)', size: 'small', bold: false, order: 9, fixed: true, section: 'category-rail', customized: false },
+    { id: 'category-rows-kicker', font: 'archivo', color: 'var(--muted-foreground)', size: 'small', bold: true, order: 0, fixed: true, section: 'category-rows', customized: false },
+    { id: 'category-rows-title', font: 'archivo', color: 'var(--foreground)', size: 'large', bold: true, order: 1, fixed: true, section: 'category-rows', customized: false },
+    { id: 'category-rows-link', font: 'archivo', color: 'var(--muted-foreground)', size: 'small', bold: false, order: 2, fixed: true, section: 'category-rows', customized: false },
+    { id: 'category-rows-unavailable', font: 'archivo', color: 'var(--muted-foreground)', size: 'small', bold: false, order: 3, fixed: true, section: 'category-rows', customized: false },
+    { id: 'category-rows-retry', font: 'archivo', color: 'var(--foreground)', size: 'small', bold: false, order: 4, fixed: true, section: 'category-rows', customized: false },
+    { id: 'category-rows-empty', font: 'archivo', color: 'var(--muted-foreground)', size: 'small', bold: false, order: 5, fixed: true, section: 'category-rows', customized: false },
+    { id: 'coming-soon-left-label', font: 'archivo', color: 'var(--primary)', size: 'small', bold: true, order: 0, fixed: true, section: 'coming-soon-left', customized: false },
+    { id: 'coming-soon-left-title', font: 'archivo', color: 'var(--foreground)', size: 'large', bold: true, order: 1, fixed: true, section: 'coming-soon-left', customized: false },
+    { id: 'coming-soon-kicker', font: 'archivo', color: 'var(--foreground)', size: 'small', bold: true, order: 0, fixed: true, section: 'coming-soon-right', customized: false },
+    { id: 'coming-soon-title', font: 'archivo', color: 'var(--foreground)', size: 'large', bold: true, order: 1, fixed: true, section: 'coming-soon-right', customized: false },
+    { id: 'coming-soon-description', font: 'archivo', color: 'var(--secondary-foreground)', size: 'small', bold: false, order: 2, fixed: true, section: 'coming-soon-right', customized: false },
+    { id: 'coming-soon-link', font: 'archivo', color: 'var(--foreground)', size: 'small', bold: false, order: 3, fixed: true, section: 'coming-soon-right', customized: false },
+    { id: 'faq-kicker', font: 'archivo', color: 'var(--muted-foreground)', size: 'small', bold: true, order: 0, fixed: true, section: 'faq-kicker', customized: false },
+    { id: 'footer-copyright', font: 'archivo', color: 'var(--muted-foreground)', size: 'small', bold: false, order: 1, fixed: true, section: 'footer', customized: false },
+    { id: 'footer-explore-heading', font: 'archivo', color: 'var(--foreground)', size: 'small', bold: true, order: 0, fixed: true, section: 'footer-links', customized: false },
+    { id: 'footer-all-products', font: 'archivo', color: 'var(--foreground)', size: 'small', bold: false, order: 1, fixed: true, section: 'footer-links', customized: false },
+    { id: 'footer-proteins', font: 'archivo', color: 'var(--foreground)', size: 'small', bold: false, order: 2, fixed: true, section: 'footer-links', customized: false },
+    { id: 'footer-upcoming', font: 'archivo', color: 'var(--foreground)', size: 'small', bold: false, order: 3, fixed: true, section: 'footer-links', customized: false },
+    { id: 'footer-order-heading', font: 'archivo', color: 'var(--foreground)', size: 'small', bold: true, order: 4, fixed: true, section: 'footer-links', customized: false },
+    { id: 'footer-cart', font: 'archivo', color: 'var(--foreground)', size: 'small', bold: false, order: 5, fixed: true, section: 'footer-links', customized: false },
+    { id: 'footer-payments', font: 'archivo', color: 'var(--foreground)', size: 'small', bold: false, order: 6, fixed: true, section: 'footer-links', customized: false },
+    { id: 'footer-information', font: 'archivo', color: 'var(--foreground)', size: 'small', bold: false, order: 7, fixed: true, section: 'footer-links', customized: false },
+    { id: 'footer-cookie-settings', font: 'archivo', color: 'var(--foreground)', size: 'small', bold: false, order: 8, fixed: true, section: 'footer-links', customized: false },
+];
+
 export function fixedStoreTextDefaults(store = DEFAULT_STORE_DETAILS): StoreTextBlock[] {
     const textById: Record<string, string> = {
         'store-name': store.name,
@@ -114,13 +179,63 @@ export function fixedStoreTextDefaults(store = DEFAULT_STORE_DETAILS): StoreText
         'faq-shipping-answer': 'Las zonas de entrega, los costos y los horarios todavía no están definidos.',
         'faq-supplements-answer': 'Consulta los ingredientes, alérgenos, porciones y recomendaciones del fabricante. Los suplementos no sustituyen una alimentación equilibrada; si tienes dudas, consulta a un profesional de salud.',
         'footer-tagline': 'Hecho para seguir tu ritmo. · Precios en MXN',
+        'header-banner': 'TU RUTINA. TU ESTILO. TU SIGUIENTE IMPULSO.',
+        'nav-home': 'Inicio',
+        'nav-shop': 'Explorar tienda',
+        'nav-proteins': 'Proteínas',
+        'nav-coming-soon': 'Próximamente',
+        'nav-cart-label': 'Mi carrito',
+        'product-stock-prefix': '¡Quedan solo',
+        'product-add-to-cart': 'Agregar al carrito',
+        'product-buy-now': 'Comprar',
+        'hero-cta': 'Explorar la tienda',
+        'hero-image-kicker': `LA SELECCIÓN ${store.name.toLocaleUpperCase()}`,
+        'hero-image-title': 'Encuentra tu\nsiguiente favorito.',
+        'hero-image-badge': 'EST. 2026',
+        'hero-bottom-tagline': 'PARA ENTRENAR. PARA SALIR. PARA TODOS LOS DÍAS.',
+        'hero-bottom-link': 'Descubre más',
+        'category-proteins-title': 'Proteínas',
+        'category-proteins-subtitle': 'Tu rutina, bien acompañada',
+        'category-clothing-title': 'Ropa',
+        'category-clothing-subtitle': 'Estilo que se mueve contigo',
+        'category-technology-title': 'Tecnología',
+        'category-technology-subtitle': 'Conecta con lo práctico',
+        'category-accessories-title': 'Accesorios',
+        'category-accessories-subtitle': 'Los detalles cuentan',
+        'category-sneakers-title': 'Tenis',
+        'category-sneakers-subtitle': 'Tu siguiente paso',
+        'category-rows-kicker': 'BIEN ELEGIDOS, PARA TI',
+        'category-rows-title': 'Explora por categoría.',
+        'category-rows-link': 'Ver categoría',
+        'category-rows-unavailable': 'El catálogo no está disponible en este momento.',
+        'category-rows-retry': 'Volver a intentar',
+        'category-rows-empty': 'Estamos preparando nuestra primera selección. Vuelve pronto.',
+        'coming-soon-left-label': 'EN CAMINO',
+        'coming-soon-left-title': 'Más estilo.\nMás impulso.',
+        'coming-soon-kicker': 'LO MEJOR TAMBIÉN ESTÁ POR VENIR',
+        'coming-soon-title': 'Una tienda que\ncrece contigo.',
+        'coming-soon-description': 'Empezamos con lo esencial. Pronto sumaremos más ropa, tenis y nuevos hallazgos de tecnología. Nuestra selección no se queda quieta. Tú tampoco.',
+        'coming-soon-link': 'Descubre lo que ya llegó',
+        'faq-kicker': 'COMPRA A TU RITMO',
+        'footer-copyright': `© 2026 ${store.name}. Todos los derechos reservados.`,
+        'footer-explore-heading': 'Explora',
+        'footer-all-products': 'Todos los productos',
+        'footer-proteins': 'Proteínas y deporte',
+        'footer-upcoming': 'Próximos lanzamientos',
+        'footer-order-heading': 'Tu compra',
+        'footer-cart': 'Mi carrito',
+        'footer-payments': 'Pagos y preguntas',
+        'footer-information': 'Información y privacidad',
+        'footer-cookie-settings': 'Configurar cookies',
     };
 
-    return FIXED_TEXT_BLOCKS.map(block => ({ ...block, text: textById[block.id] ?? '' }));
+    return [...FIXED_TEXT_BLOCKS, ...ADDITIONAL_FIXED_TEXT_BLOCKS]
+        .map(block => ({ ...block, text: textById[block.id] ?? '' }));
 }
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
     store: { ...DEFAULT_STORE_DETAILS },
+    catalog: { showOutOfStock: false },
     contentBlocks: fixedStoreTextDefaults(DEFAULT_STORE_DETAILS),
     orders: {
         whatsappPhone: '',
@@ -169,12 +284,23 @@ function safeImageUrl(value: unknown, fallback: string): string {
 
 function isStoreTextSection(value: unknown): value is StoreTextSection {
     return value === 'header'
+        || value === 'header-banner'
+        || value === 'header-nav'
+        || value === 'product-actions'
         || value === 'hero-left'
         || value === 'hero-right'
+        || value === 'hero-image'
+        || value === 'hero-bottom'
+        || value === 'category-rail'
+        || value === 'category-rows'
+        || value === 'coming-soon-left'
+        || value === 'coming-soon-right'
+        || value === 'faq-kicker'
         || value === 'faq-intro'
         || value === 'faq-list'
         || value === 'faq-answers'
-        || value === 'footer';
+        || value === 'footer'
+        || value === 'footer-links';
 }
 
 function isStoreTextFont(value: unknown): value is StoreTextFont {
@@ -240,13 +366,17 @@ function normalizeContentBlocks(value: unknown, store: StoreSettings['store']): 
     }).slice(0, 100);
 
     const blocks = [...fixedBlocks, ...customBlocks];
-    for (const section of ['header', 'hero-left', 'hero-right', 'faq-intro', 'faq-list', 'faq-answers', 'footer'] as const) {
+    const sectionOrder: StoreTextSection[] = [
+        'header', 'header-banner', 'header-nav', 'hero-left', 'hero-right', 'hero-image', 'hero-bottom',
+        'category-rail', 'category-rows', 'coming-soon-left', 'coming-soon-right',
+        'faq-kicker', 'faq-intro', 'faq-list', 'faq-answers', 'footer', 'footer-links',
+    ];
+    for (const section of sectionOrder) {
         blocks
             .filter(block => block.section === section)
             .sort((a, b) => a.order - b.order)
             .forEach((block, index) => { block.order = index; });
     }
-    const sectionOrder: StoreTextSection[] = ['header', 'hero-left', 'hero-right', 'faq-intro', 'faq-list', 'faq-answers', 'footer'];
     return blocks.sort((a, b) => sectionOrder.indexOf(a.section) - sectionOrder.indexOf(b.section) || a.order - b.order);
 }
 
@@ -297,6 +427,7 @@ function isStorePaletteId(value: unknown, customPalettes: CustomStorePalette[]):
 export function normalizeStoreSettings(value: unknown, legacyPalette = DEFAULT_COLOR_PALETTE): StoreSettings {
     const root = isRecord(value) ? value : {};
     const store = isRecord(root.store) ? root.store : {};
+    const catalog = isRecord(root.catalog) ? root.catalog : {};
     const orders = isRecord(root.orders) ? root.orders : {};
     const payments = isRecord(root.payments) ? root.payments : {};
     const appearance = isRecord(root.appearance) ? root.appearance : {};
@@ -315,6 +446,7 @@ export function normalizeStoreSettings(value: unknown, legacyPalette = DEFAULT_C
     };
     const normalizedSettings: StoreSettings = {
         store: normalizedStore,
+        catalog: { showOutOfStock: catalog.showOutOfStock === true },
         contentBlocks: [],
         orders: {
             whatsappPhone: text(orders.whatsappPhone, ''),

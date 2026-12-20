@@ -5,12 +5,20 @@ import { formatCurrency, type CurrencyInfo } from '@/api/ecommerce-api';
 
 export type WhatsAppOrderSource = 'carrito' | 'compra directa';
 
+export type WhatsAppOrderComboItem = {
+    productId: string;
+    name: string;
+    quantity: number;
+    priceInCents: number;
+};
+
 export type WhatsAppOrderLine = {
     productId: string;
     name: string;
     quantity: number;
     priceInCents: number;
     variantTitle?: string;
+    comboItems?: WhatsAppOrderComboItem[];
 };
 
 export type WhatsAppOrderTotals = {
@@ -71,6 +79,9 @@ export async function createPendingWhatsAppOrder(
             || line.quantity < 1
             || !Number.isInteger(line.priceInCents)
             || line.priceInCents < 0
+            || line.comboItems?.some(item => !item.productId.trim() || !item.name.trim()
+                || !Number.isInteger(item.quantity) || item.quantity < 1
+                || !Number.isInteger(item.priceInCents) || item.priceInCents < 0)
         ) throw new Error('Hay un producto con datos no válidos en el pedido.');
     }
 
@@ -79,6 +90,14 @@ export async function createPendingWhatsAppOrder(
         nombre: productName(line),
         cantidad: line.quantity,
         precio: pesoAmount(line.priceInCents),
+        ...(line.comboItems?.length ? {
+            comboProductos: line.comboItems.map(item => ({
+                productoId: item.productId,
+                nombre: item.name,
+                cantidad: item.quantity,
+                precio: pesoAmount(item.priceInCents),
+            })),
+        } : {}),
     }));
 
     for (let attempt = 0; attempt < 20; attempt++) {
@@ -133,7 +152,10 @@ export function createWhatsAppOrderMessage(
 
     return [
         `Hola, quiero hacer un pedido en Impulso Market. Folio: ${folio}`,
-        ...lines.map(line => `- ${line.quantity} x ${productName(line)} - ${formatCurrency(line.priceInCents * line.quantity, MXN)}`),
+        ...lines.flatMap(line => [
+            `- ${line.quantity} x ${productName(line)} - ${formatCurrency(line.priceInCents * line.quantity, MXN)}`,
+            ...(line.comboItems ?? []).map(item => `  · ${item.quantity * line.quantity} x ${item.name}`),
+        ]),
         `Subtotal: ${formatCurrency(totals.subtotalInCents, MXN)}`,
         `Envío: ${shipping}`,
         `Total: ${total}`,

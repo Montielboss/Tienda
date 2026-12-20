@@ -3,8 +3,20 @@ import { ArrowLeft, ArrowRight, ArrowUpRight } from 'lucide-react';
 import { Link } from 'react-router';
 import type { ProductListItem } from '@/api/ecommerce-api';
 import { ProductCard } from '@/components/product-card';
+import { StoreText, StoreTextCustomBlocks } from '@/components/store-text';
 import { CATEGORIES } from '@/constants/store';
 import { productCategory } from '@/lib/product-category';
+import { useStoreSettings } from '@/hooks/use-store-settings';
+import { StoreCombos } from '@/components/store-combos';
+import { useLiveProducts } from '@/hooks/use-live-products';
+
+const CATEGORY_TITLE_IDS: Record<string, string> = {
+    Proteínas: 'category-proteins-title',
+    Ropa: 'category-clothing-title',
+    Tecnología: 'category-technology-title',
+    Accesorios: 'category-accessories-title',
+    Tenis: 'category-sneakers-title',
+};
 
 function ProductRow({ category, products }: { category: string; products: ProductListItem[] }) {
     const rowRef = useRef<HTMLDivElement>(null);
@@ -39,9 +51,11 @@ function ProductRow({ category, products }: { category: string; products: Produc
     return (
         <section className="relative" aria-label={`Productos de ${category}`}>
             <div className="mb-4 flex items-center justify-between gap-4">
-                <h3 className="text-xl font-semibold tracking-tight">{category}</h3>
+                <h3 className="text-xl font-semibold tracking-tight">{CATEGORY_TITLE_IDS[category]
+                    ? <StoreText id={CATEGORY_TITLE_IDS[category]} fallback={category} />
+                    : category}</h3>
                 <Link to={`/tienda?categoria=${encodeURIComponent(category)}`} className="flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground hover:text-primary">
-                    Ver categoría <ArrowUpRight size={15} />
+                    <StoreText id="category-rows-link" fallback="Ver categoría" /> <ArrowUpRight size={15} />
                 </Link>
             </div>
             <div
@@ -73,9 +87,15 @@ function ProductRow({ category, products }: { category: string; products: Produc
 }
 
 export function ProductCategoryRows({ products, unavailable }: { products: ProductListItem[]; unavailable: boolean }) {
+    const { settings } = useStoreSettings();
+    const liveProducts = useLiveProducts(products);
+    const visibleProducts = useMemo(
+        () => settings.catalog.showOutOfStock ? liveProducts : liveProducts.filter(product => product.stockAvailable !== 0),
+        [liveProducts, settings.catalog.showOutOfStock],
+    );
     const groups = useMemo(() => {
         const byCategory = new Map<string, ProductListItem[]>();
-        for (const product of products) {
+        for (const product of visibleProducts) {
             const category = productCategory(product);
             byCategory.set(category, [...(byCategory.get(category) ?? []), product]);
         }
@@ -88,19 +108,22 @@ export function ProductCategoryRows({ products, unavailable }: { products: Produ
             if (bIndex === -1) return -1;
             return aIndex - bIndex;
         });
-    }, [products]);
+    }, [visibleProducts]);
 
     return (
         <section id="seleccion" className="site-width py-16 md:py-20">
             <div className="mb-8">
-                <p className="eyebrow mb-3 text-muted-foreground">BIEN ELEGIDOS, PARA TI</p>
-                <h2 className="section-title">Explora por categoría.</h2>
+                <StoreText id="category-rows-kicker" fallback="BIEN ELEGIDOS, PARA TI" as="p" className="eyebrow mb-3 text-muted-foreground" />
+                <StoreText id="category-rows-title" fallback="Explora por categoría." as="h2" className="section-title" />
+                <StoreTextCustomBlocks section="category-rows" className="mt-3" />
             </div>
             {unavailable
-                ? <div className="border-y border-border py-10 text-sm text-muted-foreground">El catálogo no está disponible en este momento. <Link to="/tienda" className="underline">Volver a intentar</Link></div>
+                ? <div className="border-y border-border py-10 text-sm text-muted-foreground"><StoreText id="category-rows-unavailable" fallback="El catálogo no está disponible en este momento." /> <Link to="/tienda" className="underline"><StoreText id="category-rows-retry" fallback="Volver a intentar" /></Link></div>
                 : groups.length
                     ? <div className="space-y-10 md:space-y-12">{groups.map(([category, items]) => <ProductRow key={category} category={category} products={items} />)}</div>
-                    : <p className="py-10 text-muted-foreground">Estamos preparando nuestra primera selección. Vuelve pronto.</p>}
+                    : <p className="py-10 text-muted-foreground"><StoreText id="category-rows-empty" fallback="Estamos preparando nuestra primera selección. Vuelve pronto." /></p>}
+            <StoreCombos products={visibleProducts} />
+            <StoreTextCustomBlocks section="product-actions" className="mt-6" />
         </section>
     );
 }

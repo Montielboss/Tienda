@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
-import { Timestamp, collection, doc, getDoc, getDocs, onSnapshot, runTransaction, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
-import { ArrowLeft, BadgeCheck, Bell, Copy, Home, ImagePlus, LogIn, LogOut, LoaderCircle, Minus, Package, PackageCheck, Pencil, Plus, Settings, ShoppingBag, Store, X } from 'lucide-react';
+import { Timestamp, collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, runTransaction, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { ArrowLeft, BadgeCheck, Bell, Check, Copy, Eye, EyeOff, Home, ImagePlus, LogIn, LogOut, LoaderCircle, Menu, Minus, Package, PackageCheck, Pencil, Plus, Settings, ShoppingBag, Store, Trash2, X } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { uploadImageToCloudinary } from '@/lib/cloudinary';
 import { CATEGORIES } from '@/constants/store';
@@ -9,6 +9,7 @@ import { StoreSettingsPanel } from '@/components/admin/store-settings';
 import { StoreVisualEditor } from '@/components/admin/store-visual-editor';
 import { useStoreSettings } from '@/hooks/use-store-settings';
 import { trackedProductUnits } from '@/api/ecommerce-api';
+import { PromotionManager } from '@/components/admin/promotion-manager';
 
 const ADMIN_EMAIL = import.meta.env.VITE_ADMIN_EMAIL?.trim().toLowerCase() ?? '';
 const OTHER_CATEGORY = '__create_category__';
@@ -26,7 +27,15 @@ type AdminProduct = {
 };
 
 type AdminTab = 'inicio' | 'productos' | 'tienda' | 'ventas' | 'ajustes';
-type StoreOrderProduct = { productId: string; name: string; quantity: number; price: number };
+type ProductSection = 'productos' | 'combos' | 'ofertas';
+type SettingsSection = 'principal' | 'imagen' | 'apariencia' | 'cuenta';
+type StoreOrderProduct = {
+    productId: string;
+    name: string;
+    quantity: number;
+    price: number;
+    comboItems?: { productId: string; name: string; quantity: number }[];
+};
 type StoreOrder = {
     id: string;
     folio: string;
@@ -121,8 +130,17 @@ function toStoreOrder(id: string, value: unknown): StoreOrder {
         const name = firstString(product, ['nombre', 'name']);
         const quantity = finiteNumber(product.cantidad ?? product.quantity);
         const price = finiteNumber(product.precio ?? product.price);
+        const comboItems = Array.isArray(product.comboProductos) ? product.comboProductos.flatMap(item => {
+            const comboItem = isRecord(item) ? item : {};
+            const comboProductId = firstString(comboItem, ['productoId', 'productId']);
+            const comboName = firstString(comboItem, ['nombre', 'name']);
+            const comboQuantity = finiteNumber(comboItem.cantidad ?? comboItem.quantity);
+            return comboProductId && comboName && comboQuantity !== null && Number.isInteger(comboQuantity) && comboQuantity > 0
+                ? [{ productId: comboProductId, name: comboName, quantity: comboQuantity }]
+                : [];
+        }) : [];
         return productId && name && quantity !== null && Number.isInteger(quantity) && quantity > 0 && price !== null && price >= 0
-            ? [{ productId, name, quantity, price }]
+            ? [{ productId, name, quantity, price, ...(comboItems.length ? { comboItems } : {}) }]
             : [];
     }) : [];
 
@@ -205,6 +223,11 @@ export default function AdminProducts() {
     const [authReady, setAuthReady] = useState(false);
     const [authError, setAuthError] = useState('');
     const [activeTab, setActiveTab] = useState<AdminTab>('inicio');
+    const [productSection, setProductSection] = useState<ProductSection>('productos');
+    const [settingsSection, setSettingsSection] = useState<SettingsSection>('principal');
+    const [productMenuOpen, setProductMenuOpen] = useState(false);
+    const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
+    const [updatingOutOfStock, setUpdatingOutOfStock] = useState(false);
     const [storeEditorDirty, setStoreEditorDirty] = useState(false);
     const [dashboardProducts, setDashboardProducts] = useState<AdminProduct[]>([]);
     const [categoryCount, setCategoryCount] = useState(0);
@@ -360,6 +383,7 @@ export default function AdminProducts() {
 
     function openProductEditor(product?: AdminProduct) {
         setActiveTab('productos');
+        setProductSection('productos');
         setEditorOpen(true);
         setDashboardError('');
         setMessage('');
@@ -380,6 +404,38 @@ export default function AdminProducts() {
         if (product.category) {
             setCustomCategories(current => uniqueCategoryNames([...current, product.category])
                 .filter(name => !CATEGORIES.some(item => normalizeCategoryName(item) === normalizeCategoryName(name))));
+        }
+    }
+
+    async function toggleOutOfStockVisibility() {
+        setUpdatingOutOfStock(true);
+        setDashboardError('');
+        try {
+            const configRef = doc(db, 'settings', 'store-config');
+            const configSnapshot = await getDoc(configRef);
+            if (configSnapshot.exists()) {
+                await updateDoc(configRef, { 'catalog.showOutOfStock': !settings.catalog.showOutOfStock });
+            } else {
+                await setDoc(configRef, {
+                    ...settings,
+                    catalog: { showOutOfStock: !settings.catalog.showOutOfStock },
+                }, { merge: true });
+            }
+        } catch (error) {
+            setDashboardError(error instanceof Error ? error.message : 'No se pudo guardar la preferencia de productos agotados.');
+        } finally {
+            setUpdatingOutOfStock(false);
+        }
+    }
+
+    async function deleteProduct(product: AdminProduct) {
+        if (!window.confirm(`¿Eliminar "${product.title}"? Esta acción no se puede deshacer.`)) return;
+        setDashboardError('');
+        try {
+            await deleteDoc(doc(db, 'products', product.id));
+            setRefreshKey(current => current + 1);
+        } catch (error) {
+            setDashboardError(error instanceof Error ? error.message : 'No se pudo eliminar el producto.');
         }
     }
 
@@ -505,11 +561,16 @@ export default function AdminProducts() {
                 if (!currentOrder.products.length) throw new Error('El pedido no contiene productos válidos.');
                 const requiredUnits = new Map<string, { name: string; quantity: number }>();
                 for (const product of currentOrder.products) {
-                    const existing = requiredUnits.get(product.productId);
-                    requiredUnits.set(product.productId, {
-                        name: product.name,
-                        quantity: (existing?.quantity ?? 0) + product.quantity,
-                    });
+                    const components = product.comboItems?.length
+                        ? product.comboItems.map(item => ({ ...item, quantity: item.quantity * product.quantity }))
+                        : [{ productId: product.productId, name: product.name, quantity: product.quantity }];
+                    for (const component of components) {
+                        const existing = requiredUnits.get(component.productId);
+                        requiredUnits.set(component.productId, {
+                            name: component.name,
+                            quantity: (existing?.quantity ?? 0) + component.quantity,
+                        });
+                    }
                 }
 
                 const requestedProducts = [...requiredUnits];
@@ -634,10 +695,31 @@ export default function AdminProducts() {
                                     <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Hola, {adminName}</h1>
                                 </div>
                             </div>
-                            <button type="button" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-background" aria-label="Cerrar sesión" onClick={() => {
-                                if (activeTab === 'tienda' && storeEditorDirty && !window.confirm('Tienes cambios sin guardar. ¿Quieres salir y descartarlos?')) return;
-                                void signOut(auth);
-                            }}><LogOut size={18} /></button>
+                            <div className="relative flex shrink-0 items-center gap-2">
+                                {activeTab === 'productos' && <>
+                                    <button type="button" aria-label={settings.catalog.showOutOfStock ? 'Ocultar productos agotados en la tienda' : 'Mostrar productos agotados en la tienda'} aria-pressed={settings.catalog.showOutOfStock} disabled={updatingOutOfStock} title={settings.catalog.showOutOfStock ? 'Los agotados se muestran en la tienda' : 'Los agotados se ocultan en la tienda'} onClick={() => void toggleOutOfStockVisibility()} className={`flex h-11 w-11 items-center justify-center rounded-xl border ${settings.catalog.showOutOfStock ? 'border-emerald-500 bg-emerald-50 text-emerald-700' : 'border-border bg-background text-muted-foreground'} disabled:opacity-50`}>
+                                        {settings.catalog.showOutOfStock ? <Eye size={19} /> : <EyeOff size={19} />}
+                                    </button>
+                                    <button type="button" aria-label="Menú de Productos" aria-expanded={productMenuOpen} onClick={() => { setProductMenuOpen(open => !open); setSettingsMenuOpen(false); }} className="flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-background"><Menu size={20} /></button>
+                                    {productMenuOpen && <div className="absolute right-0 top-12 z-50 w-48 rounded-xl border border-border bg-background p-1.5 shadow-xl" role="menu">
+                                        {([
+                                            ['productos', 'Productos'],
+                                            ['combos', 'Combos'],
+                                            ['ofertas', 'Ofertas'],
+                                        ] as const).map(([id, label]) => <button key={id} type="button" role="menuitemradio" aria-checked={productSection === id} onClick={() => { setProductSection(id); setEditorOpen(false); setProductMenuOpen(false); }} className="flex min-h-11 w-full items-center justify-between rounded-lg px-3 text-left text-sm hover:bg-muted">{label}{productSection === id && <Check size={16} className="text-primary" />}</button>)}
+                                    </div>}
+                                </>}
+                                {activeTab === 'ajustes' && <>
+                                    <button type="button" aria-label="Menú de Ajustes" aria-expanded={settingsMenuOpen} onClick={() => { setSettingsMenuOpen(open => !open); setProductMenuOpen(false); }} className="flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-background"><Menu size={20} /></button>
+                                    {settingsMenuOpen && <div className="absolute right-0 top-12 z-50 w-56 rounded-xl border border-border bg-background p-1.5 shadow-xl" role="menu">
+                                        {([
+                                            ['imagen', 'Imagen de la tienda'],
+                                            ['apariencia', 'Apariencia'],
+                                            ['cuenta', 'Cuenta'],
+                                        ] as const).map(([id, label]) => <button key={id} type="button" role="menuitemradio" aria-checked={settingsSection === id} onClick={() => { setSettingsSection(id); setSettingsMenuOpen(false); }} className="flex min-h-11 w-full items-center justify-between rounded-lg px-3 text-left text-sm hover:bg-muted">{label}{settingsSection === id && <Check size={16} className="text-primary" />}</button>)}
+                                    </div>}
+                                </>}
+                            </div>
                         </header>
 
                         {activeTab !== 'tienda' && message && <p role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{message}</p>}
@@ -670,7 +752,7 @@ export default function AdminProducts() {
                                                 <time className="shrink-0 text-[10px] text-muted-foreground">{formatOrderDate(order.createdAt)}</time>
                                             </div>
                                             <ul className="mt-3 grid gap-1 text-sm">
-                                                {order.products.map((product, index) => <li key={`${product.productId}-${index}`}>{product.quantity} × {product.name}</li>)}
+                                                {order.products.map((product, index) => <li key={`${product.productId}-${index}`}><span>{product.quantity} × {product.name}</span>{product.comboItems?.length ? <ul className="ml-4 mt-1 text-xs text-muted-foreground">{product.comboItems.map(item => <li key={`${item.productId}-${item.name}`}>· {item.quantity * product.quantity} × {item.name}</li>)}</ul> : null}</li>)}
                                             </ul>
                                             <p className="mt-3 text-xl font-bold">{order.total === null ? 'Total por confirmar' : formatProductPrice(order.total)}</p>
                                             {order.shipping === null && <p className="mt-1 text-xs text-muted-foreground">Envío por confirmar</p>}
@@ -750,7 +832,7 @@ export default function AdminProducts() {
                             </div>
                         )}
 
-                        {activeTab === 'productos' && (
+                        {activeTab === 'productos' && productSection === 'productos' && (
                             <section className="grid gap-4">
                                 <div className="flex items-center justify-between gap-3">
                                     <div>
@@ -869,6 +951,7 @@ export default function AdminProducts() {
                                                     </div>
                                                 </div>
                                                 <button type="button" onClick={() => openProductEditor(product)} className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-border" aria-label={`Editar ${product.title}`}><Pencil size={17} /></button>
+                                                <button type="button" onClick={() => void deleteProduct(product)} className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-border text-destructive" aria-label={`Eliminar ${product.title}`}><Trash2 size={17} /></button>
                                             </article>
                                         ))}
                                     </div>
@@ -876,6 +959,13 @@ export default function AdminProducts() {
                                     <p className="rounded-xl border border-dashed border-border bg-background p-5 text-sm text-muted-foreground">Aún no hay productos.</p>
                                 ) : null}
                             </section>
+                        )}
+
+                        {activeTab === 'productos' && productSection !== 'productos' && (
+                            <PromotionManager
+                                section={productSection}
+                                categories={[...CATEGORIES, ...customCategories, ...dashboardProducts.map(product => product.category)]}
+                            />
                         )}
 
                         {activeTab === 'ventas' && (
@@ -898,7 +988,7 @@ export default function AdminProducts() {
                                                     <time className="shrink-0 text-[10px] text-muted-foreground">{formatOrderDate(order.createdAt)}</time>
                                                 </div>
                                                 <ul className="mt-3 grid gap-1 text-sm">
-                                                    {order.products.map((product, index) => <li key={`${product.productId}-${index}`}>{product.quantity} × {product.name}</li>)}
+                                                    {order.products.map((product, index) => <li key={`${product.productId}-${index}`}><span>{product.quantity} × {product.name}</span>{product.comboItems?.length ? <ul className="ml-4 mt-1 text-xs text-muted-foreground">{product.comboItems.map(item => <li key={`${item.productId}-${item.name}`}>· {item.quantity * product.quantity} × {item.name}</li>)}</ul> : null}</li>)}
                                                 </ul>
                                                 <div className="mt-3 flex items-center justify-between gap-3">
                                                     <p className="text-xl font-bold">{order.total === null ? 'Total por confirmar' : formatProductPrice(order.total)}</p>
@@ -920,8 +1010,16 @@ export default function AdminProducts() {
 
                         {activeTab === 'ajustes' && (
                             <section className="grid gap-4">
-                                <h2 className="text-xl font-bold">Ajustes</h2>
-                                <StoreSettingsPanel userEmail={user.email ?? ''} onSignOut={() => signOut(auth)} />
+                                <h2 className="text-xl font-bold">{settingsSection === 'principal' ? 'Ajustes' : `Ajustes / ${settingsSection === 'imagen' ? 'Imagen de la tienda' : settingsSection === 'apariencia' ? 'Apariencia' : 'Cuenta'}`}</h2>
+                                {settingsSection === 'principal' && <div className="grid gap-4">
+                                    <StoreSettingsPanel userEmail={user.email ?? ''} onSignOut={() => signOut(auth)} section="principal" onReturn={() => setSettingsSection('principal')} />
+                                </div>}
+                                {settingsSection !== 'principal' && <StoreSettingsPanel
+                                    userEmail={user.email ?? ''}
+                                    onSignOut={() => signOut(auth)}
+                                    section={settingsSection}
+                                    onReturn={() => setSettingsSection('principal')}
+                                />}
                             </section>
                         )}
 
@@ -952,6 +1050,8 @@ export default function AdminProducts() {
                                 if (activeTab === 'tienda' && id !== 'tienda' && storeEditorDirty && !window.confirm('Tienes cambios sin guardar. ¿Quieres salir y descartarlos?')) return;
                                 if (activeTab === 'tienda' && id !== 'tienda') setStoreEditorDirty(false);
                                 setActiveTab(id);
+                                setProductMenuOpen(false);
+                                setSettingsMenuOpen(false);
                                 if (id !== 'productos') setEditorOpen(false);
                                 setClipboardMessage('');
                             }} aria-current={activeTab === id ? 'page' : undefined} className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg text-[11px] font-medium ${activeTab === id ? 'text-primary' : 'text-muted-foreground'}`}>

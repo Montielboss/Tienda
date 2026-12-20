@@ -229,6 +229,21 @@
         display: none;
     }
 
+    .store-text-editor-input {
+        direction: ltr;
+        display: block;
+        max-width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
+        overflow: hidden;
+        resize: none;
+        border: 0;
+        background: transparent;
+        padding: 0;
+        outline: none;
+        text-align: inherit;
+    }
+
     .hero-media {
         border-bottom: 6px solid var(--brand-accent);
     }

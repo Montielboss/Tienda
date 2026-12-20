@@ -6,13 +6,21 @@ import { useListFilter } from '@/hooks/use-list-filter';
 import { CATEGORIES } from '@/constants/store';
 import { productCategory } from '@/lib/product-category';
 import { CATALOG_SORTS, sortCatalog } from '@/lib/catalog-sort';
+import { useStoreSettings } from '@/hooks/use-store-settings';
+import { StoreCombos } from '@/components/store-combos';
+import { useLiveProducts } from '@/hooks/use-live-products';
 
 export function Catalog({ products, unavailable }: { products: ProductListItem[]; unavailable: boolean }) {
+    const { settings } = useStoreSettings();
+    const liveProducts = useLiveProducts(products);
     const [params, setParams] = useSearchParams();
+    const visibleProducts = settings.catalog.showOutOfStock
+        ? liveProducts
+        : liveProducts.filter(product => product.stockAvailable !== 0);
     const category = params.get('categoria');
     const sort = CATALOG_SORTS.some(option => option.value === params.get('orden')) ? params.get('orden')! : 'seleccion';
-    const categories = [...new Set([...CATEGORIES, ...products.map(productCategory)])];
-    const inCategory = category ? products.filter(product => productCategory(product) === category) : products;
+    const categories = [...new Set([...CATEGORIES, ...visibleProducts.map(productCategory)])];
+    const inCategory = category ? visibleProducts.filter(product => productCategory(product) === category) : visibleProducts;
     const filter = useListFilter({ items: sortCatalog(inCategory, sort), searchText: product => product.title, pageSize: 12 });
     function changeSort(value: string) {
         const next = new URLSearchParams(params);
@@ -35,6 +43,7 @@ export function Catalog({ products, unavailable }: { products: ProductListItem[]
             <label htmlFor="catalog-sort" className="flex flex-col gap-2 text-xs font-medium sm:flex-row sm:items-center"><span className="flex items-center gap-2"><SlidersHorizontal size={16} />Ordenar por</span><select id="catalog-sort" value={sort} onChange={event => changeSort(event.target.value)} className="h-12 cursor-pointer rounded-md border border-border bg-background px-3 text-sm text-foreground"><option value="seleccion">Nuestra selección</option><option value="menor">Precio: menor a mayor</option><option value="mayor">Precio: mayor a menor</option><option value="nombre">Nombre: A a Z</option></select></label>
         </div>
         <p role="status" aria-live="polite" className="mb-8 text-xs text-muted-foreground">{filter.matches.length} resultados · {CATALOG_SORTS.find(option => option.value === sort)?.label}{filter.query && ` · Búsqueda: ${filter.query}`}</p>
+        <StoreCombos products={visibleProducts} />
         {unavailable ? <div className="py-20 text-center"><h2 className="text-xl font-semibold">No pudimos cargar el catálogo</h2><p className="my-4 text-sm text-muted-foreground">El servicio no está disponible en este momento.</p><Link to="/tienda" reloadDocument className="outline-button">Volver a intentar</Link></div> : filter.results.length ? <div className="grid grid-cols-2 gap-x-4 gap-y-10 md:grid-cols-3 lg:grid-cols-4">{filter.results.map(product => <ProductCard product={product} key={product.id} />)}</div> : <div className="py-20 text-center"><h2 className="text-2xl font-semibold">Lo nuevo está en camino.</h2><p className="mb-6 mt-3 text-sm text-muted-foreground">{filter.query ? 'No encontramos productos con esa búsqueda.' : 'Estamos preparando más productos para esta categoría.'}</p>{filter.query && <button className="outline-button mr-3" onClick={filter.reset}>Limpiar búsqueda</button>}<Link to="/tienda" className="primary-button">Explorar todo</Link></div>}
         {filter.pageCount > 1 && <div className="mt-10 flex items-center justify-center gap-5 text-xs"><button className="outline-button" disabled={filter.page === 1} onClick={() => filter.setPage(filter.page - 1)}><ArrowLeft size={14} />Anterior</button><span>{filter.page} de {filter.pageCount}</span><button className="outline-button" disabled={filter.page === filter.pageCount} onClick={() => filter.setPage(filter.page + 1)}>Siguiente<ArrowRight size={14} /></button></div>}
     </section>;

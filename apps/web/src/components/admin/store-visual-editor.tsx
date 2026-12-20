@@ -28,7 +28,26 @@ const SIZE_OPTIONS: { value: StoreTextSize; label: string }[] = [
     { value: 'large', label: 'Grande' },
 ];
 
-const TEXT_SECTION_ORDER: StoreTextBlock['section'][] = ['header', 'hero-left', 'hero-right', 'faq-intro', 'faq-list', 'faq-answers', 'footer'];
+const TEXT_SECTION_ORDER: StoreTextBlock['section'][] = [
+    'header',
+    'header-banner',
+    'header-nav',
+    'product-actions',
+    'hero-left',
+    'hero-right',
+    'hero-image',
+    'hero-bottom',
+    'category-rail',
+    'category-rows',
+    'coming-soon-left',
+    'coming-soon-right',
+    'faq-kicker',
+    'faq-intro',
+    'faq-list',
+    'faq-answers',
+    'footer',
+    'footer-links',
+];
 
 type StoreVisualEditorProps = {
     settings: StoreSettings;
@@ -128,8 +147,9 @@ function PublicStorePreview({ products, unavailable }: { products: ProductListIt
                 event.stopPropagation();
             }}
             onKeyDownCapture={event => {
+                if (event.target instanceof HTMLElement && event.target.closest('[data-store-editor-control="true"]')) return;
                 if (event.target instanceof HTMLElement && event.target.closest('[data-store-editable="true"]')) {
-                    if (event.key === 'Enter' && event.target.closest('a')) event.preventDefault();
+                    if (!(event.target instanceof HTMLTextAreaElement) && event.key === 'Enter' && event.target.closest('a')) event.preventDefault();
                     return;
                 }
                 event.preventDefault();
@@ -151,7 +171,9 @@ function PublicStorePreview({ products, unavailable }: { products: ProductListIt
 
 export function StoreVisualEditor({ settings: savedSettings, onDirtyChange }: StoreVisualEditorProps) {
     const [draft, setDraft] = useState(savedSettings);
+    const [pendingText, setPendingText] = useState<{ id: string; text: string } | null>(null);
     const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
+    const [editingBlockId, setEditingBlockId] = useState<string | null>(null);
     const [dropTarget, setDropTarget] = useState<StoreTextDropTarget>(null);
     const [isSaving, setIsSaving] = useState(false);
     const [error, setError] = useState('');
@@ -159,8 +181,7 @@ export function StoreVisualEditor({ settings: savedSettings, onDirtyChange }: St
     const [products, setProducts] = useState<ProductListItem[]>([]);
     const [productsUnavailable, setProductsUnavailable] = useState(false);
     const dragState = useRef<{ id: string; pointerId: number } | null>(null);
-    const focusBlockId = useRef<string | null>(null);
-    const isDirty = useMemo(() => editableState(draft) !== editableState(savedSettings), [draft, savedSettings]);
+    const isDirty = useMemo(() => pendingText !== null || editableState(draft) !== editableState(savedSettings), [draft, pendingText, savedSettings]);
     const selectedBlock = draft.contentBlocks.find(block => block.id === selectedBlockId) ?? null;
 
     useEffect(() => {
@@ -192,23 +213,6 @@ export function StoreVisualEditor({ settings: savedSettings, onDirtyChange }: St
             });
         return () => { isActive = false; };
     }, []);
-
-    useEffect(() => {
-        const id = focusBlockId.current;
-        if (!id) return;
-        focusBlockId.current = null;
-        const editable = [...document.querySelectorAll<HTMLElement>('[data-store-editable="true"]')]
-            .find(element => element.closest('[data-store-block-id]')?.getAttribute('data-store-block-id') === id);
-        editable?.focus();
-        const selection = window.getSelection();
-        if (editable && selection) {
-            const range = document.createRange();
-            range.selectNodeContents(editable);
-            range.collapse(false);
-            selection.removeAllRanges();
-            selection.addRange(range);
-        }
-    }, [selectedBlockId, draft.contentBlocks]);
 
     function updateBlock(id: string, patch: Partial<StoreTextBlock>) {
         setDraft(current => {
@@ -257,7 +261,7 @@ export function StoreVisualEditor({ settings: savedSettings, onDirtyChange }: St
         };
         moveIntoOrder(newBlock, id, true);
         setSelectedBlockId(newBlock.id);
-        focusBlockId.current = newBlock.id;
+        setEditingBlockId(newBlock.id);
     }
 
     function duplicateBlock(id: string) {
@@ -271,7 +275,7 @@ export function StoreVisualEditor({ settings: savedSettings, onDirtyChange }: St
         };
         moveIntoOrder(copy, id, true);
         setSelectedBlockId(copy.id);
-        focusBlockId.current = copy.id;
+        setEditingBlockId(copy.id);
     }
 
     function deleteBlock(id: string) {
@@ -286,6 +290,8 @@ export function StoreVisualEditor({ settings: savedSettings, onDirtyChange }: St
                     : candidate),
         }));
         setSelectedBlockId(null);
+        setEditingBlockId(null);
+        setPendingText(current => current?.id === id ? null : current);
     }
 
     function startDragging(id: string, event: PointerEvent<HTMLButtonElement>) {
@@ -335,10 +341,24 @@ export function StoreVisualEditor({ settings: savedSettings, onDirtyChange }: St
         });
     }
 
-    const editorValue: StoreTextEditorContextValue = {
-        selectedBlockId,
-        dropTarget,
-        selectBlock: setSelectedBlockId,
+    const editorActionsRef = useRef<Pick<StoreTextEditorContextValue, 'startEditing' | 'endEditing' | 'recordText' | 'updateText' | 'createBlockBelow' | 'duplicateBlock' | 'deleteBlock' | 'startDragging' | 'moveDragging' | 'finishDragging'> | null>(null);
+    editorActionsRef.current = {
+        startEditing: id => {
+            if (pendingText && pendingText.id !== id) {
+                const pendingBlock = draft.contentBlocks.find(block => block.id === pendingText.id);
+                if (pendingBlock && (!pendingBlock.fixed || pendingText.text.trim()) && pendingBlock.text !== pendingText.text) {
+                    updateBlock(pendingText.id, { text: pendingText.text, customized: true });
+                }
+                setPendingText(null);
+            }
+            setSelectedBlockId(id);
+            setEditingBlockId(id);
+        },
+        endEditing: id => {
+            setEditingBlockId(current => current === id ? null : current);
+            setPendingText(current => current?.id === id ? null : current);
+        },
+        recordText: (id, text) => setPendingText({ id, text }),
         updateText: (id, text) => updateBlock(id, { text, customized: true }),
         createBlockBelow,
         duplicateBlock,
@@ -347,25 +367,59 @@ export function StoreVisualEditor({ settings: savedSettings, onDirtyChange }: St
         moveDragging,
         finishDragging,
     };
+    const editorValue = useMemo<StoreTextEditorContextValue>(() => ({
+        selectedBlockId,
+        editingBlockId,
+        dropTarget,
+        startEditing: id => editorActionsRef.current?.startEditing(id),
+        endEditing: id => editorActionsRef.current?.endEditing(id),
+        recordText: (id, text) => editorActionsRef.current?.recordText(id, text),
+        updateText: (id, text) => editorActionsRef.current?.updateText(id, text),
+        createBlockBelow: id => editorActionsRef.current?.createBlockBelow(id),
+        duplicateBlock: id => editorActionsRef.current?.duplicateBlock(id),
+        deleteBlock: id => editorActionsRef.current?.deleteBlock(id),
+        startDragging: (id, event) => editorActionsRef.current?.startDragging(id, event),
+        moveDragging: event => editorActionsRef.current?.moveDragging(event),
+        finishDragging: event => editorActionsRef.current?.finishDragging(event),
+    }), [selectedBlockId, editingBlockId, dropTarget]);
 
     async function saveChanges() {
         setError('');
         setMessage('');
-        if (draft.contentBlocks.some(block => block.fixed && !block.text.trim())) {
+        const draftToSave = pendingText
+            ? {
+                ...draft,
+                store: pendingText.id === 'store-name'
+                    ? { ...draft.store, name: pendingText.text }
+                    : pendingText.id === 'store-description'
+                        ? { ...draft.store, description: pendingText.text }
+                        : draft.store,
+                contentBlocks: draft.contentBlocks.map(block => (
+                    block.id === pendingText.id && (!block.fixed || pendingText.text.trim())
+                        ? { ...block, text: pendingText.text, customized: true }
+                        : block
+                )),
+            }
+            : draft;
+        setDraft(draftToSave);
+        setPendingText(null);
+        setEditingBlockId(null);
+
+        if (draftToSave.contentBlocks.some(block => block.fixed && !block.text.trim())) {
             setError('Los textos fijos no pueden quedar vacíos.');
             return;
         }
-        if (draft.contentBlocks.some(block => block.text.length > 3000)) {
+        if (draftToSave.contentBlocks.some(block => block.text.length > 3000)) {
             setError('Cada texto debe tener 3,000 caracteres o menos.');
             return;
         }
 
         const store = {
-            ...savedSettings.store,
-            name: draft.store.name.trim(),
-            description: draft.store.description.trim(),
+            ...draftToSave.store,
+            name: draftToSave.store.name.trim(),
+            description: draftToSave.store.description.trim(),
         };
-        const contentBlocks = draft.contentBlocks.map(block => ({
+        const contentBlocks = draftToSave.contentBlocks.map(block => ({
             ...block,
             ...(block.id === 'store-name' ? { text: store.name } : {}),
             ...(block.id === 'store-description' ? { text: store.description } : {}),
@@ -373,7 +427,7 @@ export function StoreVisualEditor({ settings: savedSettings, onDirtyChange }: St
         setIsSaving(true);
         try {
             await setDoc(doc(db, 'settings', 'store-config'), { store, contentBlocks }, { merge: true });
-            const savedDraft = { ...draft, store, contentBlocks };
+            const savedDraft = { ...draftToSave, store, contentBlocks };
             setDraft(savedDraft);
             setMessage('Cambios guardados. La tienda pública ya está actualizada.');
         } catch (saveError) {
@@ -385,7 +439,9 @@ export function StoreVisualEditor({ settings: savedSettings, onDirtyChange }: St
 
     function cancelChanges() {
         setDraft(savedSettings);
+        setPendingText(null);
         setSelectedBlockId(null);
+        setEditingBlockId(null);
         setError('');
         setMessage('Se descartaron los cambios sin guardar.');
     }

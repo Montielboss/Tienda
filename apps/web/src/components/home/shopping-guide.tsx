@@ -1,5 +1,5 @@
 import { ArrowLeftRight, ArrowUpRight, Banknote, CreditCard } from 'lucide-react';
-import { StoreText, useOptionalStoreTextEditor } from '@/components/store-text';
+import { StoreText, StoreTextCustomBlocks, useOptionalStoreTextEditor } from '@/components/store-text';
 import { useStoreSettings } from '@/hooks/use-store-settings';
 import { shoppingQuestionsFor } from '@/data/shopping-questions';
 
@@ -18,7 +18,8 @@ export function ShoppingGuide() {
         <section id="preguntas" className="site-width pb-20">
             <div className="grid gap-10 border-t border-border pt-12 md:grid-cols-[.8fr_1.2fr]">
                 <div>
-                    <p className="eyebrow mb-4 text-muted-foreground">COMPRA A TU RITMO</p>
+                    <StoreText id="faq-kicker" fallback="COMPRA A TU RITMO" as="p" className="eyebrow mb-4 text-muted-foreground" />
+                    <StoreTextCustomBlocks section="faq-kicker" className="mb-4" />
                     {introBlocks.map(block => {
                         if (block.id === 'faq-title') {
                             return <StoreText key={block.id} id={block.id} fallback={'Claro desde\nel primer clic.'} as="h2" className="section-title" />;
@@ -51,6 +52,7 @@ export function ShoppingGuide() {
                             </details>
                         );
                     })}
+                    <StoreTextCustomBlocks section="faq-answers" className="mt-4" />
                 </div>
             </div>
         </section>

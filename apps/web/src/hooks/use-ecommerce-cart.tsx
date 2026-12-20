@@ -18,6 +18,11 @@ export type { CartLine };
 export { cartLineKey };
 
 export type NewCartLine = Omit<CartLine, 'quantity'> & { quantity?: number };
+type StockLookupLine = Pick<CartLine, 'productId' | 'stockAvailable'> & Partial<Pick<CartLine, 'variantId' | 'variantStockAvailable' | 'manageInventory' | 'comboItems'>>;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
 
 /**
  * A cart line for a variant picked on a product page or card. Pass
@@ -81,11 +86,79 @@ const readStoredLines = (): CartLine[] => {
             && (line.stockAvailable === undefined || line.stockAvailable === null
                 || (typeof line.stockAvailable === 'number' && Number.isInteger(line.stockAvailable) && line.stockAvailable >= 0))
             && (line.variantStockAvailable === undefined || line.variantStockAvailable === null
-                || (typeof line.variantStockAvailable === 'number' && Number.isInteger(line.variantStockAvailable) && line.variantStockAvailable >= 0))) : [];
+                || (typeof line.variantStockAvailable === 'number' && Number.isInteger(line.variantStockAvailable) && line.variantStockAvailable >= 0))
+            && (line.comboItems === undefined || (Array.isArray(line.comboItems) && line.comboItems.every((item: unknown) =>
+                isRecord(item)
+                && typeof item.productId === 'string' && typeof item.variantId === 'string'
+                && typeof item.title === 'string' && typeof item.quantity === 'number' && Number.isInteger(item.quantity) && item.quantity > 0
+                && typeof item.priceInCents === 'number' && Number.isInteger(item.priceInCents) && item.priceInCents >= 0
+            )))) : [];
     } catch {
         return [];
     }
 };
+
+function lineComponents(line: Partial<CartLine> & Pick<CartLine, 'productId' | 'stockAvailable'>): NonNullable<CartLine['comboItems']> {
+    if (line.comboItems?.length) return line.comboItems;
+    return [{
+        productId: line.productId,
+        variantId: line.variantId ?? '',
+        title: line.title ?? '',
+        quantity: 1,
+        priceInCents: line.priceInCents ?? 0,
+        stockAvailable: line.stockAvailable,
+        variantStockAvailable: line.variantStockAvailable,
+        manageInventory: line.manageInventory,
+    }];
+}
+
+function usedUnits(lines: CartLine[], productId: string, exceptKey?: string, variantId?: string): number {
+    return lines
+        .filter(line => !exceptKey || cartLineKey(line) !== exceptKey)
+        .flatMap(line => lineComponents(line).map(component => ({
+            ...component,
+            bundles: line.quantity,
+        })))
+        .filter(component => component.productId === productId && (!variantId || (component.manageInventory && component.variantId === variantId)))
+        .reduce((total, component) => total + component.quantity * component.bundles, 0);
+}
+
+function canSetLineQuantity(
+    line: CartLine,
+    quantity: number,
+    lines: CartLine[],
+    stockByProductId: Record<string, number | null>,
+    exceptKey?: string,
+): boolean {
+    const components = lineComponents(line);
+    const productRequirements = new Map<string, number>();
+    const variantRequirements = new Map<string, { productId: string; variantId: string; quantity: number; available: number }>();
+    for (const component of components) {
+        productRequirements.set(component.productId, (productRequirements.get(component.productId) ?? 0) + component.quantity);
+        if (component.manageInventory && component.variantStockAvailable !== null && component.variantStockAvailable !== undefined) {
+            const key = `${component.productId}:${component.variantId}`;
+            const current = variantRequirements.get(key);
+            variantRequirements.set(key, {
+                productId: component.productId,
+                variantId: component.variantId,
+                quantity: (current?.quantity ?? 0) + component.quantity,
+                available: component.variantStockAvailable,
+            });
+        }
+    }
+
+    for (const [productId, requiredPerBundle] of productRequirements) {
+        const component = components.find(item => item.productId === productId)!;
+        const available = Object.hasOwn(stockByProductId, productId)
+            ? stockByProductId[productId]
+            : component.stockAvailable ?? null;
+        if (available !== null && usedUnits(lines, productId, exceptKey) + requiredPerBundle * quantity > available) return false;
+    }
+    for (const requirement of variantRequirements.values()) {
+        if (usedUnits(lines, requirement.productId, exceptKey, requirement.variantId) + requirement.quantity * quantity > requirement.available) return false;
+    }
+    return true;
+}
 
 type CartContextValue = {
     lines: CartLine[];
@@ -98,7 +171,8 @@ type CartContextValue = {
     addLine: (line: NewCartLine) => CartLine | null;
     setQuantity: (key: string, quantity: number) => void;
     removeLine: (key: string) => void;
-    getAvailableStock: (line: Pick<CartLine, 'productId' | 'stockAvailable'>) => number | null;
+    getAvailableStock: (line: StockLookupLine) => number | null;
+    getRemainingStock: (line: StockLookupLine) => number | null;
     addedLineKey: string | null;
     showAddedToCart: (key: string) => void;
     closeAddedToCart: () => void;
@@ -125,7 +199,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     const [addedLineKey, setAddedLineKey] = useState<string | null>(null);
     const linesRef = useRef(lines);
     const watchedProductIdsKey = useMemo(
-        () => [...new Set(lines.map(line => line.productId))].sort().join('\u0000'),
+        () => [...new Set(lines.flatMap(line => lineComponents(line).map(component => component.productId)))].sort().join('\u0000'),
         [lines],
     );
 
@@ -184,26 +258,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
         const line: CartLine = { ...newLine, quantity };
         const key = cartLineKey(line);
         const existing = linesRef.current.find(current => cartLineKey(current) === key);
-        const productQuantity = linesRef.current
-            .filter(current => current.productId === line.productId)
-            .reduce((total, current) => total + current.quantity, 0);
-        const available = Object.hasOwn(stockByProductId, line.productId)
-            ? stockByProductId[line.productId]
-            : line.stockAvailable ?? null;
-        const variantQuantity = linesRef.current
-            .filter(current => current.variantId === line.variantId)
-            .reduce((total, current) => total + current.quantity, 0);
-
         if (existing && line.donationAmountInCents) {
             return null;
         }
-        if (available !== null && productQuantity + quantity > available) return null;
-        if (line.manageInventory && line.variantStockAvailable !== null && line.variantStockAvailable !== undefined
-            && variantQuantity + quantity > line.variantStockAvailable) return null;
 
         const current = linesRef.current;
+        const mergedLine = existing ? { ...existing, quantity: existing.quantity + quantity } : line;
+        if (!canSetLineQuantity(mergedLine, mergedLine.quantity, current, stockByProductId, existing ? key : undefined)) return null;
         const next = existing
-            ? current.map(item => (cartLineKey(item) === key ? { ...item, quantity: item.quantity + quantity } : item))
+            ? current.map(item => (cartLineKey(item) === key ? mergedLine : item))
             : [...current, line];
         commit(next);
         reportCartEvent(EcommerceTrackingEvent.AddToCart, line, quantity);
@@ -234,18 +297,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
             return;
         }
-        const available = Object.hasOwn(stockByProductId, line.productId)
-            ? stockByProductId[line.productId]
-            : line.stockAvailable ?? null;
-        const otherProductQuantity = linesRef.current
-            .filter(item => item.productId === line.productId && cartLineKey(item) !== key)
-            .reduce((total, item) => total + item.quantity, 0);
-        const otherVariantQuantity = linesRef.current
-            .filter(item => item.variantId === line.variantId && cartLineKey(item) !== key)
-            .reduce((total, item) => total + item.quantity, 0);
-        if (available !== null && otherProductQuantity + nextQuantity > available) return;
-        if (line.manageInventory && line.variantStockAvailable !== null && line.variantStockAvailable !== undefined
-            && otherVariantQuantity + nextQuantity > line.variantStockAvailable) return;
+        if (!canSetLineQuantity(line, nextQuantity, linesRef.current, stockByProductId, key)) return;
 
         const delta = nextQuantity - line.quantity;
 
@@ -254,11 +306,61 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }, [removeLine, commit, stockByProductId]);
 
     const clear = useCallback(() => commit([]), [commit]);
-    const getAvailableStock = useCallback((line: Pick<CartLine, 'productId' | 'stockAvailable'>) => (
-        Object.hasOwn(stockByProductId, line.productId)
-            ? stockByProductId[line.productId]
-            : line.stockAvailable ?? null
-    ), [stockByProductId]);
+    const getAvailableStock = useCallback((line: StockLookupLine) => {
+        const components = lineComponents(line);
+        let maximum: number | null = null;
+        const productRequirements = new Map<string, number>();
+        for (const component of components) {
+            productRequirements.set(component.productId, (productRequirements.get(component.productId) ?? 0) + component.quantity);
+        }
+        for (const [productId, required] of productRequirements) {
+            const component = components.find(item => item.productId === productId)!;
+            const available = Object.hasOwn(stockByProductId, productId)
+                ? stockByProductId[productId]
+                : component.stockAvailable ?? null;
+            if (available !== null) {
+                const capacity = Math.floor(Math.max(0, available) / required);
+                maximum = maximum === null ? capacity : Math.min(maximum, capacity);
+            }
+        }
+        for (const component of components) {
+            if (!component.manageInventory || component.variantStockAvailable === null || component.variantStockAvailable === undefined) continue;
+            const requirement = components
+                .filter(item => item.productId === component.productId && item.variantId === component.variantId)
+                .reduce((total, item) => total + item.quantity, 0);
+            const capacity = Math.floor(Math.max(0, component.variantStockAvailable) / requirement);
+            maximum = maximum === null ? capacity : Math.min(maximum, capacity);
+        }
+        return maximum;
+    }, [stockByProductId]);
+    const getRemainingStock = useCallback((line: StockLookupLine) => {
+        const components = lineComponents(line);
+        const excludeKey = line.variantId ? `${line.productId}:${line.variantId}` : undefined;
+        let maximum: number | null = null;
+        const productRequirements = new Map<string, number>();
+        for (const component of components) {
+            productRequirements.set(component.productId, (productRequirements.get(component.productId) ?? 0) + component.quantity);
+        }
+        for (const [productId, required] of productRequirements) {
+            const component = components.find(item => item.productId === productId)!;
+            const available = Object.hasOwn(stockByProductId, productId)
+                ? stockByProductId[productId]
+                : component.stockAvailable ?? null;
+            if (available !== null) {
+                const capacity = Math.floor(Math.max(0, available - usedUnits(linesRef.current, productId, excludeKey)) / required);
+                maximum = maximum === null ? capacity : Math.min(maximum, capacity);
+            }
+        }
+        for (const component of components) {
+            if (!component.manageInventory || component.variantStockAvailable === null || component.variantStockAvailable === undefined) continue;
+            const requirement = components
+                .filter(item => item.productId === component.productId && item.variantId === component.variantId)
+                .reduce((total, item) => total + item.quantity, 0);
+            const capacity = Math.floor(Math.max(0, component.variantStockAvailable - usedUnits(linesRef.current, component.productId, excludeKey, component.variantId)) / requirement);
+            maximum = maximum === null ? capacity : Math.min(maximum, capacity);
+        }
+        return maximum;
+    }, [stockByProductId]);
     const showAddedToCart = useCallback((key: string) => setAddedLineKey(key), []);
     const closeAddedToCart = useCallback(() => setAddedLineKey(null), []);
 
@@ -272,11 +374,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
         setQuantity,
         removeLine,
         getAvailableStock,
+        getRemainingStock,
         addedLineKey,
         showAddedToCart,
         closeAddedToCart,
         clear,
-    }), [lines, isLoading, addLine, setQuantity, removeLine, getAvailableStock, addedLineKey, showAddedToCart, closeAddedToCart, clear]);
+    }), [lines, isLoading, addLine, setQuantity, removeLine, getAvailableStock, getRemainingStock, addedLineKey, showAddedToCart, closeAddedToCart, clear]);
 
     return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

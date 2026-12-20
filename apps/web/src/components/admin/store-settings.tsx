@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type RefObject } from 'react';
 import { doc, setDoc } from 'firebase/firestore';
-import { ImagePlus, LoaderCircle, LogOut, Plus, Save, X } from 'lucide-react';
+import { ArrowLeft, ImagePlus, LoaderCircle, LogOut, Plus, Save, X } from 'lucide-react';
 import { db } from '@/lib/firebase';
 import { uploadImageToCloudinary } from '@/lib/cloudinary';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
@@ -25,6 +25,8 @@ import { useStoreSettings } from '@/hooks/use-store-settings';
 type StoreSettingsPanelProps = {
     userEmail: string;
     onSignOut: () => void;
+    section: 'principal' | 'imagen' | 'apariencia' | 'cuenta';
+    onReturn: () => void;
 };
 
 type ImageSetting = 'logoUrl' | 'coverUrl';
@@ -45,7 +47,7 @@ function amountValue(value: string): number | null {
     return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
 }
 
-export function StoreSettingsPanel({ userEmail, onSignOut }: StoreSettingsPanelProps) {
+export function StoreSettingsPanel({ userEmail, onSignOut, section, onReturn }: StoreSettingsPanelProps) {
     const { settings: savedSettings, paletteLoading, error: settingsLoadError } = useStoreSettings();
     const [settings, setSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
     const [isSaving, setIsSaving] = useState(false);
@@ -250,9 +252,9 @@ export function StoreSettingsPanel({ userEmail, onSignOut }: StoreSettingsPanelP
 
     return (
         <form className="grid gap-5" onSubmit={saveSettings}>
-            {settingsLoadError && <p role="alert" className="rounded-xl border border-destructive/40 bg-background p-4 text-sm">No se pudo cargar la configuración de Firebase: {settingsLoadError}</p>}
+            {section !== 'cuenta' && settingsLoadError && <p role="alert" className="rounded-xl border border-destructive/40 bg-background p-4 text-sm">No se pudo cargar la configuración de Firebase: {settingsLoadError}</p>}
 
-            <section className="grid gap-4 rounded-2xl border border-border bg-background p-4 sm:p-6">
+            {section === 'imagen' && <section className="grid gap-4 rounded-2xl border border-border bg-background p-4 sm:p-6">
                 <div>
                     <h3 className="text-lg font-bold">Mi tienda</h3>
                     <p className="mt-1 text-sm text-muted-foreground">Esta información se muestra a tus visitantes.</p>
@@ -283,9 +285,9 @@ export function StoreSettingsPanel({ userEmail, onSignOut }: StoreSettingsPanelP
                 <label className="grid gap-2 text-sm font-medium">Descripción
                     <textarea rows={4} value={settings.store.description} onChange={event => updateStore('description', event.target.value)} className="rounded-lg border border-border bg-background p-3" />
                 </label>
-            </section>
+            </section>}
 
-            <section className="grid gap-4 rounded-2xl border border-border bg-background p-4 sm:p-6">
+            {section === 'principal' && <section className="grid gap-4 rounded-2xl border border-border bg-background p-4 sm:p-6">
                 <div>
                     <h3 className="text-lg font-bold">Pedidos</h3>
                     <p className="mt-1 text-sm text-muted-foreground">Deja vacío lo que todavía no hayas definido.</p>
@@ -308,9 +310,9 @@ export function StoreSettingsPanel({ userEmail, onSignOut }: StoreSettingsPanelP
                 <label className="grid gap-2 text-sm font-medium">Zonas de entrega
                     <textarea rows={3} value={settings.orders.deliveryZones} onChange={event => updateOrders('deliveryZones', event.target.value)} placeholder="Escribe las colonias o municipios donde entregas" className="rounded-lg border border-border bg-background p-3" />
                 </label>
-            </section>
+            </section>}
 
-            <section className="grid gap-4 rounded-2xl border border-border bg-background p-4 sm:p-6">
+            {section === 'principal' && <section className="grid gap-4 rounded-2xl border border-border bg-background p-4 sm:p-6">
                 <div>
                     <h3 className="text-lg font-bold">Pagos</h3>
                     <p className="mt-1 text-sm text-muted-foreground">Los métodos que actives se mostrarán en la información pública. Aún no procesan pedidos desde la tienda.</p>
@@ -333,9 +335,9 @@ export function StoreSettingsPanel({ userEmail, onSignOut }: StoreSettingsPanelP
                     </span>
                     <input type="checkbox" checked={false} disabled aria-label="Aceptar tarjeta desactivado" className="h-5 w-5 accent-primary" />
                 </div>
-            </section>
+            </section>}
 
-            <section className="grid gap-4 rounded-2xl border border-border bg-background p-4 sm:p-6">
+            {section === 'apariencia' && <section className="grid gap-4 rounded-2xl border border-border bg-background p-4 sm:p-6">
                 <div className="flex items-start justify-between gap-3">
                     <div>
                         <h3 className="text-lg font-bold">Apariencia</h3>
@@ -447,21 +449,21 @@ export function StoreSettingsPanel({ userEmail, onSignOut }: StoreSettingsPanelP
                         </div>
                     </DialogContent>
                 </Dialog>
-            </section>
+            </section>}
 
-            <section className="grid gap-4 rounded-2xl border border-border bg-background p-4 sm:p-6">
+            {section === 'cuenta' && <section className="grid gap-4 rounded-2xl border border-border bg-background p-4 sm:p-6">
                 <div>
-                    <h3 className="text-lg font-bold">Cuenta</h3>
                     <p className="mt-1 break-all text-sm text-muted-foreground">{userEmail}</p>
                 </div>
                 <button type="button" onClick={onSignOut} className="outline-button w-full"><LogOut size={17} /> Cerrar sesión</button>
-            </section>
+            </section>}
 
-            {(error || message) && <p role={error ? 'alert' : 'status'} className={`rounded-lg p-3 text-sm ${error ? 'border border-destructive/40 text-destructive' : 'border border-emerald-200 bg-emerald-50 text-emerald-800'}`}>{error || message}</p>}
-            <button type="submit" className="primary-button min-h-14 w-full text-base" disabled={isSaving || uploadingImage !== null}>
+            {section !== 'cuenta' && (error || message) && <p role={error ? 'alert' : 'status'} className={`rounded-lg p-3 text-sm ${error ? 'border border-destructive/40 text-destructive' : 'border border-emerald-200 bg-emerald-50 text-emerald-800'}`}>{error || message}</p>}
+            {section !== 'cuenta' && <button type="submit" className="primary-button min-h-14 w-full text-base" disabled={isSaving || uploadingImage !== null}>
                 {isSaving ? <LoaderCircle size={18} className="animate-spin" /> : <Save size={18} />}
                 {isSaving ? 'Guardando ajustes…' : 'Guardar ajustes'}
-            </button>
+            </button>}
+            {section !== 'principal' && <button type="button" className="outline-button w-full" onClick={onReturn}><ArrowLeft size={16} /> Volver a Ajustes</button>}
         </form>
     );
 }

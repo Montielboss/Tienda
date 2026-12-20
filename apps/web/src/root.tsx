@@ -18,6 +18,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { CookieBanner } from '@/components/cookie-banner';
 import { StoreSettingsProvider } from '@/hooks/use-store-settings';
+import { StorePromotionsProvider } from '@/hooks/use-store-promotions';
 
 export const links: Route.LinksFunction = () => [
     { rel: 'stylesheet', href: stylesheet, precedence: 'default' },
@@ -79,9 +80,11 @@ export default function App() {
 
     return (
         <StoreSettingsProvider>
-            {!isAdminRoute && <SiteHeader />}
-            <Outlet />
-            {!isAdminRoute && <SiteFooter />}
+            <StorePromotionsProvider>
+                {!isAdminRoute && <SiteHeader />}
+                <Outlet />
+                {!isAdminRoute && <SiteFooter />}
+            </StorePromotionsProvider>
         </StoreSettingsProvider>
     );
 }

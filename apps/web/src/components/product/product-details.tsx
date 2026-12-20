@@ -9,10 +9,15 @@ import { useStoreSettings } from '@/hooks/use-store-settings';
 import { PaymentNotice } from '@/components/payment-notice';
 import { WhatsAppIcon } from '@/components/whatsapp-icon';
 import { useWhatsAppOrder } from '@/hooks/use-whatsapp-order';
+import { useStorePromotions } from '@/hooks/use-store-promotions';
+import { activeCategoryOffer, discountedPrice } from '@/lib/store-promotions';
+import { useLiveProduct } from '@/hooks/use-live-products';
 export function ProductDetails({ product }: { product: Product }) {
+    product = useLiveProduct(product);
     const picker = useProductOptions(product);
     const cart = useCart();
     const { settings } = useStoreSettings();
+    const { offers } = useStorePromotions();
     const order = useWhatsAppOrder();
     const [quantity, setQuantity] = useState(1);
     const [imageIndex, setImageIndex] = useState(0);
@@ -30,22 +35,28 @@ export function ProductDetails({ product }: { product: Product }) {
     const factor = 10 ** (custom?.currency_info?.decimal_digits ?? 2);
     const donationMinimum = custom?.donation?.min_amount ?? 0;
     const mainImage = images[imageIndex]?.url || product.image || undefined;
+    const offer = activeCategoryOffer(offers, productCategory(product));
+    const basePrice = chosenVariant?.sale_price_in_cents ?? chosenVariant?.price_in_cents ?? product.price_in_cents;
+    const currentPrice = offer && !isDonation ? discountedPrice(basePrice, offer.discountPercent) : basePrice;
     const existingQuantity = cart.lines.find(l => l.variantId === variant?.id)?.quantity ?? 0;
-    const productQuantityInCart = cart.lines
-        .filter(line => line.productId === product.id)
-        .reduce((total, line) => total + line.quantity, 0);
-    const trackedProductStock = cart.getAvailableStock({ productId: product.id, stockAvailable: product.stockAvailable });
-    const availableProductStock = trackedProductStock === null
-        ? null
-        : Math.max(0, trackedProductStock - productQuantityInCart);
-    const availableVariantStock = picker.maxQuantity === null
-        ? null
-        : Math.max(0, picker.maxQuantity - existingQuantity);
-    const available = availableProductStock === null
-        ? availableVariantStock
-        : availableVariantStock === null
-            ? availableProductStock
-            : Math.min(availableProductStock, availableVariantStock);
+    const trackedProductStock = cart.getAvailableStock({
+        productId: product.id,
+        stockAvailable: product.stockAvailable,
+        ...(variant ? {
+            variantId: variant.id,
+            manageInventory: variant.manage_inventory,
+            variantStockAvailable: variant.inventory_quantity,
+        } : {}),
+    });
+    const available = cart.getRemainingStock({
+        productId: product.id,
+        stockAvailable: product.stockAvailable,
+        ...(variant ? {
+            variantId: variant.id,
+            manageInventory: variant.manage_inventory,
+            variantStockAvailable: variant.inventory_quantity,
+        } : {}),
+    });
     useEffect(() => {
         if (!variant) return;
         try { trackEcommerceEvent({ event: EcommerceTrackingEvent.ViewItem, items: [{ product, variant, quantity: 1 }] }); }
@@ -68,7 +79,10 @@ export function ProductDetails({ product }: { product: Product }) {
                 const inCart = cart.lines.find(line => line.variantId === chosenVariant.id)?.quantity ?? 0;
                 if (inCart + (isDonation ? 1 : quantity) > currentStock) { setError('No hay suficientes existencias para esa cantidad. Revisa lo que ya tienes en tu carrito.'); return; }
             }
-            const addedLine = cart.addLine(cartLineFromVariant({ product, variant: chosenVariant, quantity: isDonation ? 1 : quantity, donationAmountInCents: amount }));
+            const addedLine = cart.addLine({
+                ...cartLineFromVariant({ product, variant: chosenVariant, quantity: isDonation ? 1 : quantity, donationAmountInCents: amount }),
+                ...(!isDonation && offer ? { priceInCents: discountedPrice(chosenVariant.sale_price_in_cents ?? chosenVariant.price_in_cents, offer.discountPercent) } : {}),
+            });
             if (!addedLine) {
                 setError('No hay suficientes existencias disponibles.');
                 return;
@@ -83,7 +97,9 @@ export function ProductDetails({ product }: { product: Product }) {
             setError('No hay existencias disponibles para este producto.');
             return;
         }
-        let priceInCents = chosenVariant.sale_price_in_cents ?? chosenVariant.price_in_cents;
+        let priceInCents = offer && !isDonation
+            ? discountedPrice(chosenVariant.sale_price_in_cents ?? chosenVariant.price_in_cents, offer.discountPercent)
+            : chosenVariant.sale_price_in_cents ?? chosenVariant.price_in_cents;
         if (isDonation && useCustom && custom?.donation) {
             priceInCents = Math.round(Number(customAmount) * factor);
             if (!Number.isFinite(priceInCents) || !customAmount || priceInCents < donationMinimum || (custom.donation.max_amount != null && priceInCents > custom.donation.max_amount)) {
@@ -100,7 +116,7 @@ export function ProductDetails({ product }: { product: Product }) {
         }], 'compra directa');
     };
 
-    return <section className="site-width pb-20 pt-10"><Link to="/tienda" className="mb-8 inline-flex items-center gap-2 text-xs text-muted-foreground"><ArrowLeft size={14} /> Volver a la tienda</Link><div className="grid gap-10 md:grid-cols-2 lg:gap-20"><div><div className="bracket-frame aspect-square overflow-hidden rounded-lg bg-muted">{mainImage ? <img src={mainImage} alt={product.title} className="h-full w-full object-cover mix-blend-multiply" /> : <div className="flex h-full items-center justify-center text-muted-foreground"><Package size={64} /></div>}</div>{images.length > 1 && <div className="mt-3 flex gap-3 overflow-x-auto">{images.map((image, i) => <button key={image.url} onClick={() => setImageIndex(i)} aria-label={`Ver imagen ${i + 1}`} aria-pressed={imageIndex === i} className={`h-20 w-20 shrink-0 overflow-hidden rounded-sm border ${imageIndex === i ? 'border-primary' : 'border-transparent'}`}><img src={image.url} alt="" className="h-full w-full object-cover" /></button>)}</div>}</div><div className="py-3"><p className="eyebrow mb-5 text-muted-foreground">{productCategory(product)} · {settings.store.name.toLocaleUpperCase()}</p><h1 className="section-title mb-5">{product.title}</h1>{!(isDonation && useCustom) && <p className="mb-6 text-2xl font-medium text-primary">{chosenVariant?.sale_price_formatted || chosenVariant?.price_formatted || product.price_formatted} <span className="text-xs text-muted-foreground">MXN</span></p>}{trackedProductStock !== null && trackedProductStock > 0 && trackedProductStock <= 5 && <p className="mb-5 text-sm font-semibold text-amber-700">¡Quedan solo {trackedProductStock}!</p>}<div className="prose-store text-sm" dangerouslySetInnerHTML={{ __html: product.description }} />
+    return <section className="site-width pb-20 pt-10"><Link to="/tienda" className="mb-8 inline-flex items-center gap-2 text-xs text-muted-foreground"><ArrowLeft size={14} /> Volver a la tienda</Link><div className="grid gap-10 md:grid-cols-2 lg:gap-20"><div><div className="bracket-frame aspect-square overflow-hidden rounded-lg bg-muted">{mainImage ? <img src={mainImage} alt={product.title} className={`h-full w-full object-cover mix-blend-multiply ${trackedProductStock === 0 && settings.catalog.showOutOfStock ? 'grayscale opacity-60' : ''}`} /> : <div className="flex h-full items-center justify-center text-muted-foreground"><Package size={64} /></div>}</div>{trackedProductStock === 0 && settings.catalog.showOutOfStock && <span className="mt-3 inline-flex rounded-full bg-rose-100 px-3 py-1 text-xs font-bold text-rose-800">Agotado</span>}{images.length > 1 && <div className="mt-3 flex gap-3 overflow-x-auto">{images.map((image, i) => <button key={image.url} onClick={() => setImageIndex(i)} aria-label={`Ver imagen ${i + 1}`} aria-pressed={imageIndex === i} className={`h-20 w-20 shrink-0 overflow-hidden rounded-sm border ${imageIndex === i ? 'border-primary' : 'border-transparent'}`}><img src={image.url} alt="" className="h-full w-full object-cover" /></button>)}</div>}</div><div className="py-3"><p className="eyebrow mb-5 text-muted-foreground">{productCategory(product)} · {settings.store.name.toLocaleUpperCase()}</p><h1 className="section-title mb-5">{product.title}</h1>{!(isDonation && useCustom) && <div className="mb-6 flex flex-wrap items-center gap-2">{offer && <span className="text-sm text-muted-foreground line-through">{formatCurrency(basePrice, chosenVariant?.currency_info)}</span>}<p className={`text-2xl font-medium ${offer ? 'text-rose-600' : 'text-primary'}`}>{formatCurrency(currentPrice, chosenVariant?.currency_info)} <span className="text-xs text-muted-foreground">MXN</span></p>{offer && <span className="rounded-full bg-rose-100 px-2 py-1 text-xs font-bold text-rose-700">-{offer.discountPercent}%</span>}</div>}{trackedProductStock !== null && trackedProductStock > 0 && trackedProductStock <= 5 && <p className="mb-5 text-sm font-semibold text-amber-700">¡Quedan solo {trackedProductStock}!</p>}<div className="prose-store text-sm" dangerouslySetInnerHTML={{ __html: product.description }} />
         {product.options.map(option => <fieldset key={option.id} className="mt-6"><legend className="mb-3 text-xs font-semibold">{option.title}</legend><div className="flex flex-wrap gap-2">{[...new Set(option.values.map(v => v.value))].map(value => <button key={value} aria-pressed={picker.selection[option.id] === value} disabled={!picker.isValueAvailable(option.id, value)} onClick={() => { picker.select(option.id, value); setQuantity(1); }} className={`outline-button ${picker.selection[option.id] === value ? '!border-primary bg-secondary' : ''}`}>{value}</button>)}</div></fieldset>)}
         {isDonation && <div className="mt-6"><p className="mb-3 text-xs font-semibold">Elige el importe</p><div className="flex flex-wrap gap-2">{presets.map(v => <button key={v.id} className={`outline-button ${!useCustom && presetId === v.id ? '!border-primary' : ''}`} aria-pressed={!useCustom && presetId === v.id} onClick={() => { setUseCustom(false); setPresetId(v.id); }}>{v.price_formatted}</button>)}</div>{custom?.donation && <label className="mt-5 block text-xs font-medium">O introduce tu propio importe<input type="number" inputMode="decimal" value={customAmount} min={donationMinimum / factor} max={custom.donation.max_amount == null ? undefined : custom.donation.max_amount / factor} step={1 / factor} onFocus={() => setUseCustom(true)} onChange={e => { setCustomAmount(e.target.value); setUseCustom(true); }} className="mt-2 block h-12 w-full rounded-sm border bg-background px-3" /><span className="mt-2 block font-normal text-muted-foreground">Mínimo {formatCurrency(donationMinimum, custom.currency_info)}{custom.donation.max_amount != null ? ` · Máximo ${formatCurrency(custom.donation.max_amount, custom.currency_info)}` : ''}</span></label>}</div>}
         <div className="mt-8 flex gap-3">

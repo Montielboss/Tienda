@@ -10,15 +10,7 @@ export function AddedToCartDialog() {
     const line = cart.lines.find(item => `${item.productId}:${item.variantId}` === cart.addedLineKey) ?? null;
     const lineKey = line ? `${line.productId}:${line.variantId}` : null;
     const stockAvailable = line ? cart.getAvailableStock(line) : null;
-    const otherProductQuantity = line
-        ? cart.lines.filter(item => item.productId === line.productId && `${item.productId}:${item.variantId}` !== lineKey)
-            .reduce((total, item) => total + item.quantity, 0)
-        : 0;
-    const variantStock = line?.manageInventory ? line.variantStockAvailable ?? null : null;
-    const productLimit = stockAvailable === null ? null : Math.max(0, stockAvailable - otherProductQuantity);
-    const maxQuantity = productLimit === null
-        ? variantStock
-        : variantStock === null ? productLimit : Math.min(productLimit, variantStock);
+    const maxQuantity = line ? cart.getRemainingStock(line) : null;
 
     useEffect(() => {
         if (cart.addedLineKey && !line) cart.closeAddedToCart();
@@ -41,6 +33,7 @@ export function AddedToCartDialog() {
                         <div className="min-w-0 flex-1">
                             <p className="line-clamp-2 text-sm font-semibold">{line.title}</p>
                             {line.variantTitle && <p className="mt-1 text-xs text-muted-foreground">{line.variantTitle}</p>}
+                            {line.comboItems?.length ? <ul className="mt-1 text-[10px] text-muted-foreground">{line.comboItems.map(item => <li key={`${item.productId}-${item.variantId}`}>· {item.title}</li>)}</ul> : null}
                             <p className="mt-1 text-sm font-bold text-primary">{formatCurrency(line.priceInCents, line.currencyInfo)}</p>
                             <p className={`mt-1 text-xs font-medium ${stockAvailable === 0 ? 'text-destructive' : 'text-emerald-700'}`}>
                                 {stockAvailable === 0 ? 'Sin existencias' : 'En stock'}

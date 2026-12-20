@@ -19,6 +19,14 @@ export function CartContent() {
         ...(line.variantTitle ? { variantTitle: line.variantTitle } : {}),
         quantity: line.quantity,
         priceInCents: line.priceInCents,
+        ...(line.comboItems?.length ? {
+            comboItems: line.comboItems.map(item => ({
+                productId: item.productId,
+                name: item.title,
+                quantity: item.quantity,
+                priceInCents: item.priceInCents,
+            })),
+        } : {}),
     }));
     const totals = calculateOrderTotals(orderLines, settings.orders);
     const shippingLabel = totals.shippingInCents === null
@@ -27,7 +35,7 @@ export function CartContent() {
             ? 'Gratis'
             : formatCurrency(totals.shippingInCents, cart.currencyInfo ?? undefined);
     const stockShortages = cart.lines.filter(line => {
-        const available = cart.getAvailableStock(line);
+        const available = cart.getRemainingStock(line);
         return available !== null && line.quantity > available;
     });
 
@@ -72,20 +80,21 @@ export function CartContent() {
                                 <div className="flex-1">
                                     <h2 className="text-sm font-medium">{line.title}</h2>
                                     {line.variantTitle && <p className="mt-1 text-xs text-muted-foreground">{line.variantTitle}</p>}
+                                    {line.comboItems?.length ? <ul className="mt-1 grid gap-0.5 text-[11px] text-muted-foreground">{line.comboItems.map(item => <li key={`${item.productId}-${item.variantId}`}>· {item.quantity} × {item.title}</li>)}</ul> : null}
                                     <p className="mt-2 text-xs text-primary">{formatCurrency(line.priceInCents, line.currencyInfo)}</p>
                                     <div className="mt-4 flex items-center justify-between gap-4">
                                         {line.donationAmountInCents ? <span className="text-xs">Aportación única</span> : (
                                             <div className="flex items-center rounded-sm border border-border">
                                                 <button aria-label={`Reducir cantidad de ${line.title}`} className="flex h-10 w-10 items-center justify-center" onClick={() => cart.setQuantity(cartLineKey(line), line.quantity - 1)}><Minus size={13} /></button>
                                                 <span className="w-8 text-center text-xs">{line.quantity}</span>
-                                                <button aria-label={`Aumentar cantidad de ${line.title}`} className="flex h-10 w-10 items-center justify-center disabled:opacity-40" disabled={cart.getAvailableStock(line) !== null && line.quantity >= (cart.getAvailableStock(line) ?? 0)} onClick={() => cart.setQuantity(cartLineKey(line), line.quantity + 1)}><Plus size={13} /></button>
+                                                <button aria-label={`Aumentar cantidad de ${line.title}`} className="flex h-10 w-10 items-center justify-center disabled:opacity-40" disabled={cart.getRemainingStock(line) !== null && line.quantity >= (cart.getRemainingStock(line) ?? 0)} onClick={() => cart.setQuantity(cartLineKey(line), line.quantity + 1)}><Plus size={13} /></button>
                                             </div>
                                         )}
                                         <button aria-label={`Eliminar ${line.title}`} className="flex h-10 w-10 items-center justify-center text-muted-foreground hover:text-primary" onClick={() => cart.removeLine(cartLineKey(line),)}><Trash2 size={16} /></button>
                                     </div>
                                 </div>
                                 <p className="text-xs font-medium sm:text-sm">{formatCurrency(line.priceInCents * line.quantity, line.currencyInfo)}</p>
-                                {stockShortages.includes(line) && <p className="mt-2 text-xs text-destructive">Solo quedan {cart.getAvailableStock(line)} unidades disponibles.</p>}
+                                {stockShortages.includes(line) && <p className="mt-2 text-xs text-destructive">Solo quedan {cart.getRemainingStock(line)} unidades disponibles.</p>}
                             </article>
                         ))}
                     </div>

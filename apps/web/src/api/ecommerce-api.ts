@@ -1,5 +1,6 @@
-import { collection, getDocs } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { normalizeStoreSettings } from "@/lib/store-settings";
 
 export const CART_STORAGE_KEY = "ecommerce_cart";
 
@@ -87,6 +88,16 @@ export interface CartLine {
   quantity: number;
   manageInventory?: boolean;
   donationAmountInCents?: number;
+  comboItems?: {
+    productId: string;
+    variantId: string;
+    title: string;
+    quantity: number;
+    priceInCents: number;
+    stockAvailable?: number | null;
+    variantStockAvailable?: number | null;
+    manageInventory?: boolean;
+  }[];
 }
 
 export function cartLineKey(line: Pick<CartLine, "productId" | "variantId">): string {
@@ -244,7 +255,7 @@ function normalizeVariant(
   };
 }
 
-function normalizeProduct(id: string, value: unknown): Product {
+export function normalizeProduct(id: string, value: unknown): Product {
   const data = productData(value);
   const title = firstText(data, "title", "name", "nombre");
   if (!title) throw new EcommerceApiError(`El producto ${id} necesita un nombre (title).`, 400);
@@ -349,8 +360,7 @@ function normalizeProduct(id: string, value: unknown): Product {
 export async function getProducts(params?: Record<string, unknown>): Promise<{ products: Product[]; count: number }> {
   const snap = await getDocs(collection(db, "products"));
   const all = snap.docs
-    .map(doc => normalizeProduct(doc.id, doc.data()))
-    .filter(product => product.stockAvailable !== 0);
+    .map(doc => normalizeProduct(doc.id, doc.data()));
   const offset = Math.max(0, number(params?.offset) ?? 0);
   const limit = number(params?.limit) ?? all.length;
   return { products: all.slice(offset, offset + limit), count: all.length };
@@ -361,10 +371,14 @@ export async function getProduct(_idOrHandle: string): Promise<Product> {
 }
 
 export async function getProductByHandle(handle: string): Promise<Product> {
-  const snap = await getDocs(collection(db, "products"));
+  const [snap, config] = await Promise.all([
+    getDocs(collection(db, "products")),
+    getDoc(doc(db, "settings", "store-config")),
+  ]);
+  const showOutOfStock = normalizeStoreSettings(config.exists() ? config.data() : undefined).catalog.showOutOfStock;
   const match = snap.docs
     .map(doc => normalizeProduct(doc.id, doc.data()))
-    .find(product => product.url_handle === handle && product.stockAvailable !== 0);
+    .find(product => product.url_handle === handle && (showOutOfStock || product.stockAvailable !== 0));
   if (!match) throw new EcommerceApiError("Producto no encontrado.", 404);
   return match;
 }

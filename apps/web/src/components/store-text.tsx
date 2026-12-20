@@ -1,14 +1,17 @@
-import { createElement, createContext, useContext, type ClipboardEvent, type CSSProperties, type ElementType, type FormEvent, type PointerEvent, type ReactNode } from 'react';
+import { createElement, createContext, memo, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ElementType, type FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { GripVertical, X } from 'lucide-react';
 import { useStoreSettings } from '@/hooks/use-store-settings';
-import type { StoreTextBlock, StoreTextFont, StoreTextSize } from '@/lib/store-settings';
+import type { StoreTextBlock, StoreTextFont, StoreTextSection, StoreTextSize } from '@/lib/store-settings';
 
 export type StoreTextDropTarget = { id: string; before: boolean } | null;
 
 export type StoreTextEditorContextValue = {
     selectedBlockId: string | null;
+    editingBlockId: string | null;
     dropTarget: StoreTextDropTarget;
-    selectBlock: (id: string) => void;
+    startEditing: (id: string) => void;
+    endEditing: (id: string) => void;
+    recordText: (id: string, text: string) => void;
     updateText: (id: string, text: string) => void;
     createBlockBelow: (id: string) => void;
     duplicateBlock: (id: string) => void;
@@ -44,12 +47,50 @@ const FONT_SIZES: Record<StoreTextSize, string> = {
 
 const BLOCK_LABELS: Record<string, string> = {
     'store-name': 'Nombre de la tienda',
+    'header-banner': 'Texto del banner superior',
+    'nav-home': 'Enlace Inicio',
+    'nav-shop': 'Enlace Explorar tienda',
+    'nav-proteins': 'Enlace Proteínas',
+    'nav-coming-soon': 'Enlace Próximamente',
+    'nav-cart-label': 'Texto del carrito',
+    'product-stock-prefix': 'Aviso de unidades disponibles',
+    'product-add-to-cart': 'Botón Agregar al carrito',
+    'product-buy-now': 'Botón Comprar',
     'hero-kicker': 'Subtítulo',
     'hero-title': 'Título principal',
     'store-description': 'Descripción de la tienda',
     'shipping-notice': 'Aviso de envío',
+    'hero-cta': 'Botón Explorar la tienda',
+    'hero-image-kicker': 'Subtítulo de portada',
+    'hero-image-title': 'Texto de portada',
+    'hero-image-badge': 'Etiqueta de portada',
+    'hero-bottom-tagline': 'Frase debajo de portada',
+    'hero-bottom-link': 'Enlace debajo de portada',
+    'category-proteins-title': 'Categoría Proteínas',
+    'category-proteins-subtitle': 'Descripción de Proteínas',
+    'category-clothing-title': 'Categoría Ropa',
+    'category-clothing-subtitle': 'Descripción de Ropa',
+    'category-technology-title': 'Categoría Tecnología',
+    'category-technology-subtitle': 'Descripción de Tecnología',
+    'category-accessories-title': 'Categoría Accesorios',
+    'category-accessories-subtitle': 'Descripción de Accesorios',
+    'category-sneakers-title': 'Categoría Tenis',
+    'category-sneakers-subtitle': 'Descripción de Tenis',
+    'category-rows-kicker': 'Subtítulo de productos',
+    'category-rows-title': 'Título de productos',
+    'category-rows-link': 'Enlace de categoría',
+    'category-rows-unavailable': 'Aviso de catálogo no disponible',
+    'category-rows-retry': 'Enlace para volver a intentar',
+    'category-rows-empty': 'Aviso de catálogo vacío',
+    'coming-soon-left-label': 'Etiqueta de tarjeta EN CAMINO',
+    'coming-soon-left-title': 'Texto de tarjeta EN CAMINO',
+    'coming-soon-kicker': 'Subtítulo de próximos lanzamientos',
+    'coming-soon-title': 'Título de próximos lanzamientos',
+    'coming-soon-description': 'Descripción de próximos lanzamientos',
+    'coming-soon-link': 'Enlace de próximos lanzamientos',
     'faq-title': 'Título de preguntas',
     'faq-intro': 'Descripción de preguntas',
+    'faq-kicker': 'Subtítulo de preguntas',
     'faq-payment-question': 'Pregunta frecuente',
     'faq-payment-answer': 'Respuesta frecuente',
     'faq-clothing-question': 'Pregunta frecuente',
@@ -59,6 +100,16 @@ const BLOCK_LABELS: Record<string, string> = {
     'faq-supplements-question': 'Pregunta frecuente',
     'faq-supplements-answer': 'Respuesta frecuente',
     'footer-tagline': 'Texto del pie de página',
+    'footer-copyright': 'Derechos de autor',
+    'footer-explore-heading': 'Título Explora del pie',
+    'footer-all-products': 'Enlace Todos los productos',
+    'footer-proteins': 'Enlace Proteínas y deporte',
+    'footer-upcoming': 'Enlace Próximos lanzamientos',
+    'footer-order-heading': 'Título Tu compra del pie',
+    'footer-cart': 'Enlace Mi carrito',
+    'footer-payments': 'Enlace Pagos y preguntas',
+    'footer-information': 'Enlace Información y privacidad',
+    'footer-cookie-settings': 'Enlace Configurar cookies',
 };
 
 function textStyle(block: StoreTextBlock | undefined): CSSProperties {
@@ -68,13 +119,23 @@ function textStyle(block: StoreTextBlock | undefined): CSSProperties {
         fontFamily: FONT_FAMILIES[block.font],
         fontSize: block.id === 'hero-title' && block.size === 'large'
             ? 'clamp(3rem, 6.7vw, 6rem)'
-            : FONT_SIZES[block.size],
+            : block.id === 'hero-image-title' && block.size === 'large'
+                ? '22px'
+                : FONT_SIZES[block.size],
         fontWeight: block.bold ? 700 : 400,
         whiteSpace: 'pre-line',
+        direction: 'ltr',
     };
 }
 
-export function StoreText({
+const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+
+function resizeTextarea(textarea: HTMLTextAreaElement) {
+    textarea.style.height = 'auto';
+    textarea.style.height = `${textarea.scrollHeight}px`;
+}
+
+export const StoreText = memo(function StoreText({
     id,
     fallback,
     as = 'span',
@@ -91,9 +152,22 @@ export function StoreText({
     const text = block?.customized ? block.text : fallback;
     const Element = as;
     const style = textStyle(block);
+    const displayRef = useRef<HTMLElement>(null);
+    const textareaRef = useRef<HTMLTextAreaElement>(null);
+    const [editWidth, setEditWidth] = useState<number | null>(null);
+    const editing = editor?.editingBlockId === id;
+
+    useIsomorphicLayoutEffect(() => {
+        if (!editing) return;
+        const textarea = textareaRef.current;
+        if (!textarea) return;
+        resizeTextarea(textarea);
+        textarea.focus();
+        textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+    }, [editing]);
 
     if (!editor || !block) {
-        return createElement(Element, { className, style }, text);
+        return createElement(Element, { className, style, dir: 'ltr' }, text);
     }
 
     const activeEditor = editor;
@@ -102,40 +176,24 @@ export function StoreText({
     const label = BLOCK_LABELS[id] ?? 'Texto';
     const dropBefore = activeEditor.dropTarget?.id === id && activeEditor.dropTarget.before;
     const dropAfter = activeEditor.dropTarget?.id === id && !activeEditor.dropTarget.before;
-
-    function updateText(event: FormEvent<HTMLElement>) {
-        const nextText = event.currentTarget.innerText.replace(/\r/g, '');
-        if (activeBlock.fixed && !nextText.trim()) return;
-        activeEditor.updateText(id, nextText);
+    function startEditing(event: ReactMouseEvent<HTMLDivElement>) {
+        if (editing || (event.target as HTMLElement).closest('[data-store-editor-control="true"]')) return;
+        const width = displayRef.current?.getBoundingClientRect().width;
+        setEditWidth(width && Number.isFinite(width) ? width : null);
+        activeEditor.startEditing(id);
     }
 
-    function restoreEmptyFixedText(event: FormEvent<HTMLElement>) {
-        if (activeBlock.fixed && !event.currentTarget.innerText.trim()) {
-            event.currentTarget.innerText = text;
-        }
-    }
-
-    function pastePlainText(event: ClipboardEvent<HTMLElement>) {
-        event.preventDefault();
-        const plainText = event.clipboardData.getData('text/plain');
-        const selection = window.getSelection();
-        if (!plainText || !selection?.rangeCount) return;
-        const range = selection.getRangeAt(0);
-        if (!event.currentTarget.contains(range.commonAncestorContainer)) return;
-        range.deleteContents();
-        const textNode = document.createTextNode(plainText);
-        range.insertNode(textNode);
-        range.setStartAfter(textNode);
-        range.collapse(true);
-        selection.removeAllRanges();
-        selection.addRange(range);
-        const nextText = event.currentTarget.innerText.replace(/\r/g, '');
-        if (!activeBlock.fixed || nextText.trim()) activeEditor.updateText(id, nextText);
+    function finishEditing(event: FormEvent<HTMLTextAreaElement>) {
+        const nextText = event.currentTarget.value;
+        if ((!activeBlock.fixed || nextText.trim()) && nextText !== text) activeEditor.updateText(id, nextText);
+        activeEditor.endEditing(id);
     }
 
     return (
         <div
             data-store-block-id={id}
+            data-store-editable="true"
+            onClick={startEditing}
             className={`group/store-text relative inline-block max-w-full rounded-sm border border-dashed px-1.5 py-1 ${selected ? 'border-primary bg-primary/5' : 'border-border/70'}`}
         >
             {dropBefore && <span aria-hidden="true" className="pointer-events-none absolute -inset-x-1 top-0 z-10 border-t-2 border-primary" />}
@@ -169,18 +227,56 @@ export function StoreText({
                     <X size={12} />
                 </button>
             )}
-            {createElement(Element, {
-                className: `${className ?? ''} cursor-text outline-none focus-visible:ring-2 focus-visible:ring-primary`,
-                style,
-                contentEditable: true,
-                suppressContentEditableWarning: true,
-                'data-store-editable': 'true',
-                onFocus: () => activeEditor.selectBlock(id),
-                onClick: () => activeEditor.selectBlock(id),
-                onInput: updateText,
-                onBlur: restoreEmptyFixedText,
-                onPaste: pastePlainText,
-            }, text)}
+            {editing
+                ? <textarea
+                    ref={textareaRef}
+                    className={`${className ?? ''} store-text-editor-input`}
+                    style={{
+                        ...style,
+                        width: editWidth ? `${editWidth}px` : undefined,
+                        minHeight: '1em',
+                        height: 'auto',
+                        overflow: 'hidden',
+                        resize: 'none',
+                        border: 0,
+                        outline: 'none',
+                        background: 'transparent',
+                        padding: 0,
+                        margin: 0,
+                        textAlign: 'inherit',
+                    }}
+                    dir="ltr"
+                    rows={1}
+                    cols={Math.max(1, Math.min(120, text.split('\n').reduce((longest, line) => Math.max(longest, line.length), 0)))}
+                    defaultValue={text}
+                    aria-label={label}
+                    data-store-editable-text="true"
+                    onInput={event => {
+                        resizeTextarea(event.currentTarget);
+                        activeEditor.recordText(id, event.currentTarget.value);
+                    }}
+                    onBlur={finishEditing}
+                />
+                : createElement(Element, {
+                    ref: displayRef,
+                    className: `${className ?? ''} cursor-text`,
+                    style,
+                    dir: 'ltr',
+                    'data-store-editable-text': 'true',
+                }, text)}
+        </div>
+    );
+});
+
+export function StoreTextCustomBlocks({ section, className = '' }: { section: StoreTextSection; className?: string }) {
+    const { settings } = useStoreSettings();
+    const blocks = settings.contentBlocks
+        .filter(block => !block.fixed && block.section === section)
+        .sort((a, b) => a.order - b.order);
+    if (!blocks.length) return null;
+    return (
+        <div className={className}>
+            {blocks.map(block => <StoreText key={block.id} id={block.id} fallback={block.text} as="p" className="leading-7" />)}
         </div>
     );
 }
