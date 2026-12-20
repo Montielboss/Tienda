@@ -778,7 +778,26 @@ export default function AdminProducts() {
                                                 <span>Unidades disponibles</span>
                                                 <div className="flex w-fit items-center rounded-lg border border-border bg-background">
                                                     <button type="button" aria-label="Restar una unidad" className="flex h-11 w-11 items-center justify-center disabled:opacity-40" disabled={stockUnits === null || stockUnits <= 0} onClick={() => setStockUnits(current => current === null ? null : Math.max(0, current - 1))}><Minus size={16} /></button>
-                                                    <span aria-live="polite" className="min-w-20 px-3 text-center font-semibold">{stockUnits === null ? 'Sin límite' : stockUnits}</span>
+                                                    {stockUnits === null ? (
+                                                        <span aria-live="polite" className="min-w-20 px-3 text-center font-semibold">Sin límite</span>
+                                                    ) : (
+                                                        <input
+                                                            aria-label="Unidades disponibles"
+                                                            type="number"
+                                                            min="0"
+                                                            step="1"
+                                                            inputMode="numeric"
+                                                            value={stockUnits}
+                                                            onFocus={event => event.currentTarget.select()}
+                                                            onChange={event => {
+                                                                const rawValue = event.currentTarget.value;
+                                                                if (rawValue === '') return;
+                                                                const value = Number(rawValue);
+                                                                if (Number.isSafeInteger(value) && value >= 0) setStockUnits(value);
+                                                            }}
+                                                            className="h-11 w-20 border-0 bg-transparent px-2 text-center font-semibold outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                                                        />
+                                                    )}
                                                     <button type="button" aria-label="Agregar una unidad" className="flex h-11 w-11 items-center justify-center" onClick={() => setStockUnits(current => current === null ? 1 : current + 1)}><Plus size={16} /></button>
                                                 </div>
                                                 <span className="text-xs font-normal text-muted-foreground">Los productos antiguos sin unidades registradas se consideran disponibles.</span>
