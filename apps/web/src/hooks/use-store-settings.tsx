@@ -92,6 +92,11 @@ export function StoreSettingsProvider({ children }: { children: ReactNode }) {
     return <StoreSettingsContext.Provider value={value}>{children}</StoreSettingsContext.Provider>;
 }
 
+export function StoreSettingsPreviewProvider({ settings, children }: { settings: StoreSettings; children: ReactNode }) {
+    const value = useMemo(() => ({ settings, paletteLoading: false, error: '' }), [settings]);
+    return <StoreSettingsContext.Provider value={value}>{children}</StoreSettingsContext.Provider>;
+}
+
 export function useStoreSettings(): StoreSettingsContextValue {
     const context = useContext(StoreSettingsContext);
     if (!context) throw new Error('useStoreSettings() necesita StoreSettingsProvider en src/root.tsx');

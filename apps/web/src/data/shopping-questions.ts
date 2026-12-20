@@ -30,9 +30,9 @@ export function shoppingQuestionsFor(settings: StoreSettings) {
         : 'Las zonas de entrega, los costos y los horarios todavía no están definidos.';
 
     return [
-        { q: '¿Cómo podré pagar?', a: publicPaymentNotice(settings) },
-        { q: '¿La ropa ya está disponible?', a: 'Consulta los productos disponibles y confirma por WhatsApp cualquier detalle antes de completar tu pedido.' },
-        { q: '¿Cómo funcionan los envíos?', a: deliveryAnswer },
-        { q: '¿Qué debo saber sobre las proteínas?', a: 'Consulta los ingredientes, alérgenos, porciones y recomendaciones del fabricante. Los suplementos no sustituyen una alimentación equilibrada; si tienes dudas, consulta a un profesional de salud.' },
+        { id: 'payment', q: '¿Cómo podré pagar?', a: publicPaymentNotice(settings) },
+        { id: 'clothing', q: '¿La ropa ya está disponible?', a: 'Consulta los productos disponibles y confirma por WhatsApp cualquier detalle antes de completar tu pedido.' },
+        { id: 'shipping', q: '¿Cómo funcionan los envíos?', a: deliveryAnswer },
+        { id: 'supplements', q: '¿Qué debo saber sobre las proteínas?', a: 'Consulta los ingredientes, alérgenos, porciones y recomendaciones del fabricante. Los suplementos no sustituyen una alimentación equilibrada; si tienes dudas, consulta a un profesional de salud.' },
     ];
 }

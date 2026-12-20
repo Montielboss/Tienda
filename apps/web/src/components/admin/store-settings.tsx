@@ -77,7 +77,15 @@ export function StoreSettingsPanel({ userEmail, onSignOut }: StoreSettingsPanelP
     ));
 
     function updateStore(field: keyof StoreSettings['store'], value: string) {
-        setSettings(current => ({ ...current, store: { ...current.store, [field]: value } }));
+        setSettings(current => ({
+            ...current,
+            store: { ...current.store, [field]: value },
+            ...(field === 'name' || field === 'description' ? {
+                contentBlocks: current.contentBlocks.map(block => block.id === (field === 'name' ? 'store-name' : 'store-description')
+                    ? { ...block, text: value, customized: true }
+                    : block),
+            } : {}),
+        }));
     }
 
     function updateOrders(field: keyof StoreSettings['orders'], value: string) {

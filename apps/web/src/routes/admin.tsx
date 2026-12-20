@@ -6,6 +6,7 @@ import { auth, db } from '@/lib/firebase';
 import { uploadImageToCloudinary } from '@/lib/cloudinary';
 import { CATEGORIES } from '@/constants/store';
 import { StoreSettingsPanel } from '@/components/admin/store-settings';
+import { StoreVisualEditor } from '@/components/admin/store-visual-editor';
 import { useStoreSettings } from '@/hooks/use-store-settings';
 import { trackedProductUnits } from '@/api/ecommerce-api';
 
@@ -24,7 +25,7 @@ type AdminProduct = {
     createdAt: number | null;
 };
 
-type AdminTab = 'inicio' | 'productos' | 'ventas' | 'ajustes';
+type AdminTab = 'inicio' | 'productos' | 'tienda' | 'ventas' | 'ajustes';
 type StoreOrderProduct = { productId: string; name: string; quantity: number; price: number };
 type StoreOrder = {
     id: string;
@@ -199,11 +200,12 @@ function uniqueCategoryNames(values: unknown[]): string[] {
 }
 
 export default function AdminProducts() {
-    const { settings } = useStoreSettings();
+    const { settings, paletteLoading } = useStoreSettings();
     const [user, setUser] = useState<User | null>(null);
     const [authReady, setAuthReady] = useState(false);
     const [authError, setAuthError] = useState('');
     const [activeTab, setActiveTab] = useState<AdminTab>('inicio');
+    const [storeEditorDirty, setStoreEditorDirty] = useState(false);
     const [dashboardProducts, setDashboardProducts] = useState<AdminProduct[]>([]);
     const [categoryCount, setCategoryCount] = useState(0);
     const [dashboardLoading, setDashboardLoading] = useState(true);
@@ -596,7 +598,7 @@ export default function AdminProducts() {
 
     return (
         <main className="min-h-[100dvh] bg-muted/30 pb-24">
-            <div className="mx-auto w-full max-w-3xl px-4 pb-8 pt-6 sm:px-6">
+            <div className={`mx-auto w-full pb-8 ${activeTab === 'tienda' ? 'max-w-7xl px-2 pt-16 sm:px-4' : 'max-w-3xl px-4 pt-6 sm:px-6'}`}>
                 {!ADMIN_EMAIL ? (
                     <p role="alert" className="rounded-xl border border-destructive/40 bg-background p-4 text-sm">
                         Falta configurar VITE_ADMIN_EMAIL antes de compilar la aplicación.
@@ -632,23 +634,26 @@ export default function AdminProducts() {
                                     <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Hola, {adminName}</h1>
                                 </div>
                             </div>
-                            <button type="button" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-background" aria-label="Cerrar sesión" onClick={() => signOut(auth)}><LogOut size={18} /></button>
+                            <button type="button" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-background" aria-label="Cerrar sesión" onClick={() => {
+                                if (activeTab === 'tienda' && storeEditorDirty && !window.confirm('Tienes cambios sin guardar. ¿Quieres salir y descartarlos?')) return;
+                                void signOut(auth);
+                            }}><LogOut size={18} /></button>
                         </header>
 
-                        {message && <p role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{message}</p>}
-                        {clipboardMessage && <p role="status" className="mb-4 rounded-lg border border-border bg-background p-3 text-sm">{clipboardMessage}</p>}
-                        {dashboardError && <div role="alert" className="mb-4 rounded-lg border border-destructive/40 bg-background p-4 text-sm">{dashboardError}</div>}
-                        {ordersError && <div role="alert" className="mb-4 rounded-lg border border-destructive/40 bg-background p-4 text-sm">No se pudieron cargar los pedidos: {ordersError}</div>}
-                        {orderActionError && <div role="alert" className="mb-4 rounded-lg border border-destructive/40 bg-background p-4 text-sm">{orderActionError}</div>}
+                        {activeTab !== 'tienda' && message && <p role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{message}</p>}
+                        {activeTab !== 'tienda' && clipboardMessage && <p role="status" className="mb-4 rounded-lg border border-border bg-background p-3 text-sm">{clipboardMessage}</p>}
+                        {activeTab !== 'tienda' && dashboardError && <div role="alert" className="mb-4 rounded-lg border border-destructive/40 bg-background p-4 text-sm">{dashboardError}</div>}
+                        {activeTab !== 'tienda' && ordersError && <div role="alert" className="mb-4 rounded-lg border border-destructive/40 bg-background p-4 text-sm">No se pudieron cargar los pedidos: {ordersError}</div>}
+                        {activeTab !== 'tienda' && orderActionError && <div role="alert" className="mb-4 rounded-lg border border-destructive/40 bg-background p-4 text-sm">{orderActionError}</div>}
 
-                        {alertedOrder && (
+                        {activeTab !== 'tienda' && alertedOrder && (
                             <div role="alert" aria-live="assertive" className="fixed inset-x-3 top-3 z-[60] mx-auto flex max-w-xl items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-background p-3 shadow-xl sm:px-5">
                                 <p className="flex min-w-0 items-center gap-2 text-sm font-semibold"><Bell size={18} className="shrink-0 text-emerald-600" /><span className="truncate">Pedido pendiente, Folio: {alertedOrder.folio}</span></p>
                                 <button type="button" className="min-h-10 shrink-0 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground" onClick={() => document.getElementById('pending-orders')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Ver</button>
                             </div>
                         )}
 
-                        {pendingOrders.length > 0 && (
+                        {activeTab !== 'tienda' && pendingOrders.length > 0 && (
                             <section id="pending-orders" className="mb-6 scroll-mt-4 rounded-2xl border border-amber-300 bg-amber-50/80 p-4 sm:p-5">
                                 <div className="mb-4 flex items-center justify-between gap-3">
                                     <div>
@@ -919,20 +924,33 @@ export default function AdminProducts() {
                                 <StoreSettingsPanel userEmail={user.email ?? ''} onSignOut={() => signOut(auth)} />
                             </section>
                         )}
+
+                        {activeTab === 'tienda' && (
+                            <section aria-label="Editor visual de la tienda">
+                                {paletteLoading ? (
+                                    <p role="status" className="rounded-xl border border-border bg-background p-5 text-sm text-muted-foreground">Cargando la tienda…</p>
+                                ) : (
+                                    <StoreVisualEditor settings={settings} onDirtyChange={setStoreEditorDirty} />
+                                )}
+                            </section>
+                        )}
                     </>
                 )}
             </div>
 
             {isAdmin && (
                 <nav aria-label="Navegación de administración" className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 px-2 pt-2 shadow-[0_-8px_24px_rgba(0,0,0,0.06)] backdrop-blur [padding-bottom:calc(0.5rem+env(safe-area-inset-bottom))]">
-                    <div className="mx-auto grid max-w-xl grid-cols-4">
+                    <div className="mx-auto grid max-w-xl grid-cols-5">
                         {([
                             { id: 'inicio', label: 'Inicio', Icon: Home },
                             { id: 'productos', label: 'Productos', Icon: Package },
+                            { id: 'tienda', label: 'Tienda', Icon: Store },
                             { id: 'ventas', label: 'Ventas', Icon: ShoppingBag },
                             { id: 'ajustes', label: 'Ajustes', Icon: Settings },
                         ] as const).map(({ id, label, Icon }) => (
                             <button key={id} type="button" onClick={() => {
+                                if (activeTab === 'tienda' && id !== 'tienda' && storeEditorDirty && !window.confirm('Tienes cambios sin guardar. ¿Quieres salir y descartarlos?')) return;
+                                if (activeTab === 'tienda' && id !== 'tienda') setStoreEditorDirty(false);
                                 setActiveTab(id);
                                 if (id !== 'productos') setEditorOpen(false);
                                 setClipboardMessage('');
