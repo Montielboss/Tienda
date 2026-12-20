@@ -285,15 +285,25 @@ function ImageSettingField({
         <div className="grid gap-2 text-sm font-medium">
             <span>{title}</span>
             <span className="text-xs font-normal text-muted-foreground">{recommendation}</span>
+            {value ? (
+                <img
+                    src={value}
+                    alt={previewAlt}
+                    className={title === 'Portada'
+                        ? 'h-40 w-full rounded-lg border border-border object-cover'
+                        : 'h-24 w-36 rounded-lg border border-border bg-muted object-contain p-1'}
+                />
+            ) : (
+                <div className={`flex items-center justify-center rounded-lg border border-dashed border-border bg-muted text-xs text-muted-foreground ${title === 'Portada' ? 'h-40 w-full' : 'h-24 w-36'}`}>
+                    Sin foto seleccionada
+                </div>
+            )}
             <input type="url" value={value} onChange={event => onChange(event.target.value)} placeholder="Enlace https:// (opcional)" className="h-12 rounded-lg border border-border bg-background px-3" />
             <input ref={inputRef} type="file" accept="image/*" onChange={onUpload} className="sr-only" />
-            <div className="flex flex-wrap items-center gap-3">
-                <button type="button" onClick={() => inputRef.current?.click()} disabled={busy} className="outline-button w-full sm:w-fit">
-                    {busy ? <LoaderCircle size={16} className="animate-spin" /> : <ImagePlus size={16} />}
-                    {busy ? 'Subiendo imagen…' : `Elegir ${title.toLowerCase()}`}
-                </button>
-                {value && <img src={value} alt={previewAlt} className="h-16 max-w-36 rounded-lg border border-border bg-muted object-contain p-1" />}
-            </div>
+            <button type="button" onClick={() => inputRef.current?.click()} disabled={busy} className="outline-button w-full sm:w-fit">
+                {busy ? <LoaderCircle size={16} className="animate-spin" /> : <ImagePlus size={16} />}
+                {busy ? 'Subiendo imagen…' : `Elegir ${title.toLowerCase()}`}
+            </button>
         </div>
     );
 }
