@@ -8,7 +8,8 @@ export const COLOR_PALETTE_FIELDS = [
 
 export type ColorPaletteKey = (typeof COLOR_PALETTE_FIELDS)[number]['key'];
 export type ColorPalette = Record<ColorPaletteKey, string>;
-export type StorePaletteId = 'verde-impulso' | 'azul-marino' | 'negro-dorado' | 'rojo-deportivo' | 'custom';
+export type BuiltInStorePaletteId = 'verde-impulso' | 'azul-marino' | 'negro-dorado' | 'rojo-deportivo';
+export type StorePaletteId = BuiltInStorePaletteId | 'custom' | `custom:${string}`;
 
 export const DEFAULT_COLOR_PALETTE: ColorPalette = {
     color1: '#E4D5B7',
@@ -18,7 +19,7 @@ export const DEFAULT_COLOR_PALETTE: ColorPalette = {
     color5: '#3F3A3A',
 };
 
-export const STORE_PALETTES: Record<Exclude<StorePaletteId, 'custom'>, { name: string; colors: ColorPalette }> = {
+export const STORE_PALETTES: Record<BuiltInStorePaletteId, { name: string; colors: ColorPalette }> = {
     'verde-impulso': {
         name: 'Verde Impulso',
         colors: { color1: '#F3F7F1', color2: '#DCE8D8', color3: '#8EAD91', color4: '#4C7051', color5: '#285235' },

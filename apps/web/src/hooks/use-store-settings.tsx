@@ -5,7 +5,6 @@ import {
     applyColorPalette,
     DEFAULT_COLOR_PALETTE,
     normalizeColorPalette,
-    STORE_PALETTES,
 } from '@/lib/color-palette';
 import {
     DEFAULT_STORE_SETTINGS,
@@ -69,13 +68,7 @@ export function StoreSettingsProvider({ children }: { children: ReactNode }) {
                 hasStoreConfig = snapshot.exists();
                 const currentSettings = normalizeStoreSettings(snapshot.exists() ? snapshot.data() : undefined, legacyPalette);
                 setSettings(currentSettings);
-
-                if (hasStoreConfig && currentSettings.appearance.paletteId !== 'custom') {
-                    const selectedPalette = STORE_PALETTES[currentSettings.appearance.paletteId];
-                    applyColorPalette(selectedPalette.colors);
-                } else {
-                    applyColorPalette(currentSettings.appearance.colors);
-                }
+                applyColorPalette(currentSettings.appearance.colors);
                 setError(hasStoreConfig ? '' : legacyPaletteError);
                 updateLoadingState();
             },

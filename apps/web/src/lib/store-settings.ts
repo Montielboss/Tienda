@@ -1,11 +1,20 @@
 import { STORE_NAME } from '@/constants/store';
 import {
+    COLOR_PALETTE_FIELDS,
     DEFAULT_COLOR_PALETTE,
     STORE_PALETTES,
+    isValidPaletteColor,
     normalizeColorPalette,
+    type BuiltInStorePaletteId,
     type ColorPalette,
     type StorePaletteId,
 } from '@/lib/color-palette';
+
+export type CustomStorePalette = {
+    id: `custom:${string}`;
+    name: string;
+    colors: ColorPalette;
+};
 
 export type StoreSettings = {
     store: {
@@ -30,6 +39,7 @@ export type StoreSettings = {
     appearance: {
         paletteId: StorePaletteId;
         colors: ColorPalette;
+        customPalettes: CustomStorePalette[];
     };
 };
 
@@ -56,6 +66,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
     appearance: {
         paletteId: 'custom',
         colors: DEFAULT_COLOR_PALETTE,
+        customPalettes: [],
     },
 };
 
@@ -84,8 +95,48 @@ function safeImageUrl(value: unknown, fallback: string): string {
     }
 }
 
-function isStorePaletteId(value: unknown): value is StorePaletteId {
-    return value === 'custom' || (typeof value === 'string' && Object.hasOwn(STORE_PALETTES, value));
+function isColorPalette(value: unknown): value is ColorPalette {
+    if (!isRecord(value)) return false;
+    return COLOR_PALETTE_FIELDS.every(field => {
+        const color = value[field.key];
+        return typeof color === 'string' && isValidPaletteColor(color);
+    });
+}
+
+function normalizeCustomPalettes(value: unknown): CustomStorePalette[] {
+    if (!Array.isArray(value)) return [];
+
+    const seenIds = new Set<string>();
+    const palettes: CustomStorePalette[] = [];
+    for (const candidate of value) {
+        if (!isRecord(candidate)) continue;
+        const id = candidate.id;
+        const name = text(candidate.name, '');
+        if (
+            typeof id !== 'string'
+            || !/^custom:[\w-]{1,100}$/.test(id)
+            || seenIds.has(id)
+            || !name
+            || name.length > 40
+            || !isColorPalette(candidate.colors)
+        ) continue;
+
+        seenIds.add(id);
+        palettes.push({
+            id: id as `custom:${string}`,
+            name,
+            colors: normalizeColorPalette(candidate.colors),
+        });
+    }
+    return palettes;
+}
+
+function isStorePaletteId(value: unknown, customPalettes: CustomStorePalette[]): value is StorePaletteId {
+    return value === 'custom'
+        || (typeof value === 'string' && (
+            Object.hasOwn(STORE_PALETTES, value)
+            || customPalettes.some(palette => palette.id === value)
+        ));
 }
 
 export function normalizeStoreSettings(value: unknown, legacyPalette = DEFAULT_COLOR_PALETTE): StoreSettings {
@@ -94,10 +145,12 @@ export function normalizeStoreSettings(value: unknown, legacyPalette = DEFAULT_C
     const orders = isRecord(root.orders) ? root.orders : {};
     const payments = isRecord(root.payments) ? root.payments : {};
     const appearance = isRecord(root.appearance) ? root.appearance : {};
-    const paletteId = isStorePaletteId(appearance.paletteId) ? appearance.paletteId : 'custom';
+    const customPalettes = normalizeCustomPalettes(appearance.customPalettes);
+    const paletteId = isStorePaletteId(appearance.paletteId, customPalettes) ? appearance.paletteId : 'custom';
+    const selectedCustomPalette = customPalettes.find(palette => palette.id === paletteId);
     const colors = paletteId !== 'custom' && Object.hasOwn(STORE_PALETTES, paletteId)
-        ? STORE_PALETTES[paletteId as Exclude<StorePaletteId, 'custom'>].colors
-        : normalizeColorPalette(appearance.colors ?? legacyPalette);
+        ? STORE_PALETTES[paletteId as BuiltInStorePaletteId].colors
+        : selectedCustomPalette?.colors ?? normalizeColorPalette(appearance.colors ?? legacyPalette);
 
     return {
         store: {
@@ -119,6 +172,6 @@ export function normalizeStoreSettings(value: unknown, legacyPalette = DEFAULT_C
             transferDetails: text(payments.transferDetails, ''),
             card: false,
         },
-        appearance: { paletteId, colors },
+        appearance: { paletteId, colors, customPalettes },
     };
 }
