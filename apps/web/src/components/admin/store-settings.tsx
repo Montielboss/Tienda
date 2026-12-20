@@ -1,0 +1,303 @@
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type RefObject } from 'react';
+import { doc, setDoc } from 'firebase/firestore';
+import { ImagePlus, LoaderCircle, LogOut, Save } from 'lucide-react';
+import { db } from '@/lib/firebase';
+import { uploadImageToCloudinary } from '@/lib/cloudinary';
+import {
+    applyColorPalette,
+    STORE_PALETTES,
+    type StorePaletteId,
+} from '@/lib/color-palette';
+import {
+    DEFAULT_STORE_SETTINGS,
+    normalizeStoreSettings,
+    type StoreSettings,
+} from '@/lib/store-settings';
+import { useStoreSettings } from '@/hooks/use-store-settings';
+
+type StoreSettingsPanelProps = {
+    userEmail: string;
+    onSignOut: () => void;
+};
+
+type ImageSetting = 'logoUrl' | 'coverUrl';
+
+function isValidOptionalUrl(value: string): boolean {
+    if (!value.trim()) return true;
+    try {
+        const url = new URL(value.trim());
+        return url.protocol === 'https:' || url.protocol === 'http:';
+    } catch {
+        return false;
+    }
+}
+
+function amountValue(value: string): number | null {
+    if (!value.trim()) return null;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
+
+export function StoreSettingsPanel({ userEmail, onSignOut }: StoreSettingsPanelProps) {
+    const { settings: savedSettings, paletteLoading, error: settingsLoadError } = useStoreSettings();
+    const [settings, setSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
+    const [isSaving, setIsSaving] = useState(false);
+    const [uploadingImage, setUploadingImage] = useState<ImageSetting | null>(null);
+    const [error, setError] = useState('');
+    const [message, setMessage] = useState('');
+    const logoInputRef = useRef<HTMLInputElement>(null);
+    const coverInputRef = useRef<HTMLInputElement>(null);
+    const savedPaletteRef = useRef(savedSettings.appearance.colors);
+
+    useEffect(() => {
+        if (paletteLoading) return;
+        setSettings(savedSettings);
+        savedPaletteRef.current = savedSettings.appearance.colors;
+    }, [paletteLoading, savedSettings]);
+
+    useEffect(() => () => applyColorPalette(savedPaletteRef.current), []);
+
+    function updateStore(field: keyof StoreSettings['store'], value: string) {
+        setSettings(current => ({ ...current, store: { ...current.store, [field]: value } }));
+    }
+
+    function updateOrders(field: keyof StoreSettings['orders'], value: string) {
+        setSettings(current => ({
+            ...current,
+            orders: {
+                ...current.orders,
+                [field]: field === 'shippingCost' || field === 'freeShippingFrom' ? amountValue(value) : value,
+            },
+        }));
+    }
+
+    function updatePayment(field: 'cash' | 'transfer', checked: boolean) {
+        setSettings(current => ({ ...current, payments: { ...current.payments, [field]: checked } }));
+    }
+
+    function selectPalette(paletteId: Exclude<StorePaletteId, 'custom'>) {
+        const colors = STORE_PALETTES[paletteId].colors;
+        setSettings(current => ({ ...current, appearance: { paletteId, colors } }));
+        applyColorPalette(colors);
+        setError('');
+        setMessage('');
+    }
+
+    async function uploadSettingImage(event: ChangeEvent<HTMLInputElement>, field: ImageSetting) {
+        const file = event.currentTarget.files?.[0];
+        event.currentTarget.value = '';
+        if (!file) return;
+
+        setError('');
+        setMessage('');
+        setUploadingImage(field);
+        try {
+            updateStore(field, await uploadImageToCloudinary(file));
+        } catch (uploadError) {
+            setError(uploadError instanceof Error ? uploadError.message : 'No se pudo subir la imagen.');
+        } finally {
+            setUploadingImage(null);
+        }
+    }
+
+    async function saveSettings(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        setError('');
+        setMessage('');
+
+        if (!settings.store.name.trim()) {
+            setError('Escribe el nombre de la tienda.');
+            return;
+        }
+        if (!isValidOptionalUrl(settings.store.logoUrl) || !isValidOptionalUrl(settings.store.coverUrl)) {
+            setError('Las imágenes deben tener un enlace válido que empiece con http o https.');
+            return;
+        }
+        if (settings.payments.transfer && !settings.payments.transferDetails.trim()) {
+            setError('Agrega los datos para transferencia o desactiva ese método de pago.');
+            return;
+        }
+
+        setIsSaving(true);
+        try {
+            const normalized = normalizeStoreSettings(settings, settings.appearance.colors);
+            await setDoc(doc(db, 'settings', 'store-config'), normalized);
+            setSettings(normalized);
+            savedPaletteRef.current = normalized.appearance.colors;
+            applyColorPalette(normalized.appearance.colors);
+            setMessage('Ajustes guardados. La tienda pública ya refleja los cambios.');
+        } catch (saveError) {
+            setError(saveError instanceof Error ? saveError.message : 'No se pudieron guardar los ajustes.');
+        } finally {
+            setIsSaving(false);
+        }
+    }
+
+    if (paletteLoading) {
+        return <p role="status" className="flex items-center gap-2 rounded-xl border border-border bg-background p-5 text-sm text-muted-foreground"><LoaderCircle size={17} className="animate-spin" /> Cargando ajustes…</p>;
+    }
+
+    return (
+        <form className="grid gap-5" onSubmit={saveSettings}>
+            {settingsLoadError && <p role="alert" className="rounded-xl border border-destructive/40 bg-background p-4 text-sm">No se pudo cargar la configuración de Firebase: {settingsLoadError}</p>}
+
+            <section className="grid gap-4 rounded-2xl border border-border bg-background p-4 sm:p-6">
+                <div>
+                    <h3 className="text-lg font-bold">Mi tienda</h3>
+                    <p className="mt-1 text-sm text-muted-foreground">Esta información se muestra a tus visitantes.</p>
+                </div>
+                <label className="grid gap-2 text-sm font-medium">Nombre de la tienda
+                    <input required value={settings.store.name} onChange={event => updateStore('name', event.target.value)} className="h-12 rounded-lg border border-border bg-background px-3" />
+                </label>
+                <ImageSettingField
+                    title="Logo"
+                    value={settings.store.logoUrl}
+                    previewAlt={`Logo de ${settings.store.name}`}
+                    busy={uploadingImage === 'logoUrl'}
+                    inputRef={logoInputRef}
+                    onChange={value => updateStore('logoUrl', value)}
+                    onUpload={event => uploadSettingImage(event, 'logoUrl')}
+                />
+                <ImageSettingField
+                    title="Portada"
+                    value={settings.store.coverUrl}
+                    previewAlt={`Portada de ${settings.store.name}`}
+                    busy={uploadingImage === 'coverUrl'}
+                    inputRef={coverInputRef}
+                    onChange={value => updateStore('coverUrl', value)}
+                    onUpload={event => uploadSettingImage(event, 'coverUrl')}
+                />
+                <label className="grid gap-2 text-sm font-medium">Descripción
+                    <textarea rows={4} value={settings.store.description} onChange={event => updateStore('description', event.target.value)} className="rounded-lg border border-border bg-background p-3" />
+                </label>
+            </section>
+
+            <section className="grid gap-4 rounded-2xl border border-border bg-background p-4 sm:p-6">
+                <div>
+                    <h3 className="text-lg font-bold">Pedidos</h3>
+                    <p className="mt-1 text-sm text-muted-foreground">Deja vacío lo que todavía no hayas definido.</p>
+                </div>
+                <label className="grid gap-2 text-sm font-medium">WhatsApp de pedidos
+                    <input type="tel" inputMode="tel" value={settings.orders.whatsappPhone} onChange={event => updateOrders('whatsappPhone', event.target.value)} placeholder="+52 55 1234 5678" className="h-12 rounded-lg border border-border bg-background px-3" />
+                    <span className="text-xs font-normal text-muted-foreground">Incluye el código de país. Se mostrará como enlace de contacto.</span>
+                </label>
+                <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="grid gap-2 text-sm font-medium">Costo de envío (MXN)
+                        <input type="number" min="0" step="0.01" value={settings.orders.shippingCost ?? ''} onChange={event => updateOrders('shippingCost', event.target.value)} placeholder="Sin definir" className="h-12 rounded-lg border border-border bg-background px-3" />
+                    </label>
+                    <label className="grid gap-2 text-sm font-medium">Envío gratis desde (MXN)
+                        <input type="number" min="0" step="0.01" value={settings.orders.freeShippingFrom ?? ''} onChange={event => updateOrders('freeShippingFrom', event.target.value)} placeholder="Sin definir" className="h-12 rounded-lg border border-border bg-background px-3" />
+                    </label>
+                </div>
+                <label className="grid gap-2 text-sm font-medium">Horario de entregas
+                    <textarea rows={2} value={settings.orders.deliveryHours} onChange={event => updateOrders('deliveryHours', event.target.value)} placeholder="Ejemplo: Lunes a sábado, 10:00 a 18:00" className="rounded-lg border border-border bg-background p-3" />
+                </label>
+                <label className="grid gap-2 text-sm font-medium">Zonas de entrega
+                    <textarea rows={3} value={settings.orders.deliveryZones} onChange={event => updateOrders('deliveryZones', event.target.value)} placeholder="Escribe las colonias o municipios donde entregas" className="rounded-lg border border-border bg-background p-3" />
+                </label>
+            </section>
+
+            <section className="grid gap-4 rounded-2xl border border-border bg-background p-4 sm:p-6">
+                <div>
+                    <h3 className="text-lg font-bold">Pagos</h3>
+                    <p className="mt-1 text-sm text-muted-foreground">Los métodos que actives se mostrarán en la información pública. Aún no procesan pedidos desde la tienda.</p>
+                </div>
+                <PaymentToggle label="Aceptar efectivo" checked={settings.payments.cash} onChange={checked => updatePayment('cash', checked)} />
+                <PaymentToggle label="Aceptar transferencia" checked={settings.payments.transfer} onChange={checked => updatePayment('transfer', checked)} />
+                {settings.payments.transfer && (
+                    <label className="grid gap-2 text-sm font-medium">Datos para transferencia
+                        <textarea rows={4} value={settings.payments.transferDetails} onChange={event => setSettings(current => ({
+                            ...current,
+                            payments: { ...current.payments, transferDetails: event.target.value },
+                        }))} placeholder="Banco, titular y CLABE o cuenta" className="rounded-lg border border-border bg-background p-3" />
+                        <span className="text-xs font-normal text-muted-foreground">Se mostrarán públicamente en la tienda.</span>
+                    </label>
+                )}
+                <div className="flex min-h-14 items-center justify-between rounded-xl border border-border px-3">
+                    <span>
+                        <strong className="block text-sm">Aceptar tarjeta</strong>
+                        <span className="text-xs text-muted-foreground">Desactivado por ahora</span>
+                    </span>
+                    <input type="checkbox" checked={false} disabled aria-label="Aceptar tarjeta desactivado" className="h-5 w-5 accent-primary" />
+                </div>
+            </section>
+
+            <section className="grid gap-4 rounded-2xl border border-border bg-background p-4 sm:p-6">
+                <div>
+                    <h3 className="text-lg font-bold">Apariencia</h3>
+                    <p className="mt-1 text-sm text-muted-foreground">Toca una paleta para verla en toda la página; guarda para publicarla.</p>
+                </div>
+                {settings.appearance.paletteId === 'custom' && (
+                    <p className="rounded-lg bg-muted p-3 text-xs leading-5 text-muted-foreground">La paleta actual se conservará hasta que elijas una de las opciones nuevas.</p>
+                )}
+                <div className="grid gap-3 sm:grid-cols-2">
+                    {(Object.entries(STORE_PALETTES) as [Exclude<StorePaletteId, 'custom'>, (typeof STORE_PALETTES)[Exclude<StorePaletteId, 'custom'>]][]).map(([id, palette]) => (
+                        <button key={id} type="button" onClick={() => selectPalette(id)} aria-pressed={settings.appearance.paletteId === id} className={`min-h-24 rounded-xl border p-3 text-left ${settings.appearance.paletteId === id ? 'border-primary ring-2 ring-primary' : 'border-border'}`}>
+                            <span className="mb-3 flex gap-1.5" aria-hidden="true">
+                                {Object.values(palette.colors).map((color, index) => <span key={index} className="h-5 flex-1 rounded" style={{ backgroundColor: color }} />)}
+                            </span>
+                            <strong className="text-sm">{palette.name}</strong>
+                            {settings.appearance.paletteId === id && <span className="ml-2 text-xs text-primary">Seleccionada</span>}
+                        </button>
+                    ))}
+                </div>
+            </section>
+
+            <section className="grid gap-4 rounded-2xl border border-border bg-background p-4 sm:p-6">
+                <div>
+                    <h3 className="text-lg font-bold">Cuenta</h3>
+                    <p className="mt-1 break-all text-sm text-muted-foreground">{userEmail}</p>
+                </div>
+                <button type="button" onClick={onSignOut} className="outline-button w-full"><LogOut size={17} /> Cerrar sesión</button>
+            </section>
+
+            {(error || message) && <p role={error ? 'alert' : 'status'} className={`rounded-lg p-3 text-sm ${error ? 'border border-destructive/40 text-destructive' : 'border border-emerald-200 bg-emerald-50 text-emerald-800'}`}>{error || message}</p>}
+            <button type="submit" className="primary-button min-h-14 w-full text-base" disabled={isSaving || uploadingImage !== null}>
+                {isSaving ? <LoaderCircle size={18} className="animate-spin" /> : <Save size={18} />}
+                {isSaving ? 'Guardando ajustes…' : 'Guardar ajustes'}
+            </button>
+        </form>
+    );
+}
+
+function ImageSettingField({
+    title,
+    value,
+    previewAlt,
+    busy,
+    inputRef,
+    onChange,
+    onUpload,
+}: {
+    title: string;
+    value: string;
+    previewAlt: string;
+    busy: boolean;
+    inputRef: RefObject<HTMLInputElement | null>;
+    onChange: (value: string) => void;
+    onUpload: (event: ChangeEvent<HTMLInputElement>) => void;
+}) {
+    return (
+        <div className="grid gap-2 text-sm font-medium">
+            <span>{title}</span>
+            <input type="url" value={value} onChange={event => onChange(event.target.value)} placeholder="Enlace https:// (opcional)" className="h-12 rounded-lg border border-border bg-background px-3" />
+            <input ref={inputRef} type="file" accept="image/*" onChange={onUpload} className="sr-only" />
+            <div className="flex flex-wrap items-center gap-3">
+                <button type="button" onClick={() => inputRef.current?.click()} disabled={busy} className="outline-button w-full sm:w-fit">
+                    {busy ? <LoaderCircle size={16} className="animate-spin" /> : <ImagePlus size={16} />}
+                    {busy ? 'Subiendo imagen…' : `Elegir ${title.toLowerCase()}`}
+                </button>
+                {value && <img src={value} alt={previewAlt} className="h-16 max-w-36 rounded-lg border border-border bg-muted object-contain p-1" />}
+            </div>
+        </div>
+    );
+}
+
+function PaymentToggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+    return (
+        <label className="flex min-h-14 items-center justify-between gap-3 rounded-xl border border-border px-3 text-sm font-medium">
+            {label}
+            <input type="checkbox" checked={checked} onChange={event => onChange(event.target.checked)} className="h-5 w-5 accent-primary" />
+        </label>
+    );
+}

@@ -6,9 +6,8 @@ import {
     Outlet,
     Scripts,
     ScrollRestoration,
+    useLocation,
 } from 'react-router';
-import { useEffect } from 'react';
-import { doc, onSnapshot } from 'firebase/firestore';
 import type { Route } from './+types/root';
 import stylesheet from '@/index.css?url';
 import { aiReadinessEnabled } from 'virtual:horizons-ai-readiness';
@@ -17,8 +16,7 @@ import { CartProvider } from '@/hooks/use-ecommerce-cart';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { CookieBanner } from '@/components/cookie-banner';
-import { db } from '@/lib/firebase';
-import { applyColorPalette, DEFAULT_COLOR_PALETTE, normalizeColorPalette } from '@/lib/color-palette';
+import { StoreSettingsProvider } from '@/hooks/use-store-settings';
 
 export const links: Route.LinksFunction = () => [
     { rel: 'stylesheet', href: stylesheet, precedence: 'default' },
@@ -75,19 +73,16 @@ export function HydrateFallback() {
 }
 
 export default function App() {
-    return <><SitePaletteSync /><SiteHeader /><Outlet /><SiteFooter /></>;
-}
+    const { pathname } = useLocation();
+    const isAdminRoute = pathname === '/admin';
 
-function SitePaletteSync() {
-    useEffect(() => onSnapshot(
-        doc(db, 'settings', 'theme'),
-        snapshot => applyColorPalette(snapshot.exists()
-            ? normalizeColorPalette(snapshot.data().colors)
-            : DEFAULT_COLOR_PALETTE),
-        error => console.error('No se pudo sincronizar la paleta de colores:', error),
-    ), []);
-
-    return null;
+    return (
+        <StoreSettingsProvider>
+            {!isAdminRoute && <SiteHeader />}
+            <Outlet />
+            {!isAdminRoute && <SiteFooter />}
+        </StoreSettingsProvider>
+    );
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {

@@ -8,6 +8,7 @@ export const COLOR_PALETTE_FIELDS = [
 
 export type ColorPaletteKey = (typeof COLOR_PALETTE_FIELDS)[number]['key'];
 export type ColorPalette = Record<ColorPaletteKey, string>;
+export type StorePaletteId = 'verde-impulso' | 'azul-marino' | 'negro-dorado' | 'rojo-deportivo' | 'custom';
 
 export const DEFAULT_COLOR_PALETTE: ColorPalette = {
     color1: '#E4D5B7',
@@ -15,6 +16,25 @@ export const DEFAULT_COLOR_PALETTE: ColorPalette = {
     color3: '#A78A7F',
     color4: '#6E5B5B',
     color5: '#3F3A3A',
+};
+
+export const STORE_PALETTES: Record<Exclude<StorePaletteId, 'custom'>, { name: string; colors: ColorPalette }> = {
+    'verde-impulso': {
+        name: 'Verde Impulso',
+        colors: { color1: '#F3F7F1', color2: '#DCE8D8', color3: '#8EAD91', color4: '#4C7051', color5: '#285235' },
+    },
+    'azul-marino': {
+        name: 'Azul Marino',
+        colors: { color1: '#EAF2F8', color2: '#C9DCE8', color3: '#8AA9C4', color4: '#3E5C76', color5: '#1D2D44' },
+    },
+    'negro-dorado': {
+        name: 'Negro y Dorado',
+        colors: { color1: '#F7F4EC', color2: '#E7DFC9', color3: '#B99B54', color4: '#66552B', color5: '#211E18' },
+    },
+    'rojo-deportivo': {
+        name: 'Rojo Deportivo',
+        colors: { color1: '#FFF6F4', color2: '#F3DAD7', color3: '#E37B73', color4: '#A5363A', color5: '#741D29' },
+    },
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
