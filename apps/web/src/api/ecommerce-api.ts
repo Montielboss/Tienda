@@ -80,6 +80,7 @@ export interface CartLine {
   title: string;
   variantTitle?: string;
   stockAvailable?: number | null;
+  variantStockAvailable?: number | null;
   priceInCents: number;
   currencyInfo?: CurrencyInfo;
   image?: string | null;

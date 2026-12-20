@@ -40,6 +40,7 @@ export const cartLineFromVariant = ({
     title: product.title,
     stockAvailable: product.stockAvailable,
     ...(product.variants.length > 1 && variant.title ? { variantTitle: variant.title } : {}),
+    ...(variant.manage_inventory ? { variantStockAvailable: variant.inventory_quantity ?? 0 } : {}),
     priceInCents: donationAmountInCents ?? variant.sale_price_in_cents ?? variant.price_in_cents,
     currencyInfo: variant.currency_info,
     image: variant.image_url || product.image || null,
@@ -78,7 +79,9 @@ const readStoredLines = (): CartLine[] => {
             && typeof line.title === 'string' && Number.isFinite(line.priceInCents)
             && Number.isInteger(line.quantity) && line.quantity > 0
             && (line.stockAvailable === undefined || line.stockAvailable === null
-                || (typeof line.stockAvailable === 'number' && Number.isInteger(line.stockAvailable) && line.stockAvailable >= 0))) : [];
+                || (typeof line.stockAvailable === 'number' && Number.isInteger(line.stockAvailable) && line.stockAvailable >= 0))
+            && (line.variantStockAvailable === undefined || line.variantStockAvailable === null
+                || (typeof line.variantStockAvailable === 'number' && Number.isInteger(line.variantStockAvailable) && line.variantStockAvailable >= 0))) : [];
     } catch {
         return [];
     }
@@ -92,10 +95,13 @@ type CartContextValue = {
     totalInCents: number;
     /** The cart's currency, for `formatCurrency(totalInCents, currencyInfo)`. */
     currencyInfo: CurrencyInfo | null;
-    addLine: (line: NewCartLine) => void;
+    addLine: (line: NewCartLine) => CartLine | null;
     setQuantity: (key: string, quantity: number) => void;
     removeLine: (key: string) => void;
     getAvailableStock: (line: Pick<CartLine, 'productId' | 'stockAvailable'>) => number | null;
+    addedLineKey: string | null;
+    showAddedToCart: (key: string) => void;
+    closeAddedToCart: () => void;
     /** Stable across renders, so `/checkout/success` can call it from an effect. */
     clear: () => void;
 };
@@ -116,6 +122,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     const [lines, setLines] = useState<CartLine[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [stockByProductId, setStockByProductId] = useState<Record<string, number | null>>({});
+    const [addedLineKey, setAddedLineKey] = useState<string | null>(null);
     const linesRef = useRef(lines);
     const watchedProductIdsKey = useMemo(
         () => [...new Set(lines.map(line => line.productId))].sort().join('\u0000'),
@@ -172,25 +179,35 @@ export function CartProvider({ children }: { children: ReactNode }) {
         return () => window.removeEventListener('storage', onStorage);
     }, []);
 
-    const addLine = useCallback((newLine: NewCartLine) => {
+    const addLine = useCallback((newLine: NewCartLine): CartLine | null => {
         const quantity = newLine.donationAmountInCents ? 1 : Math.max(1, Math.floor(newLine.quantity ?? 1));
         const line: CartLine = { ...newLine, quantity };
         const key = cartLineKey(line);
         const existing = linesRef.current.find(current => cartLineKey(current) === key);
+        const productQuantity = linesRef.current
+            .filter(current => current.productId === line.productId)
+            .reduce((total, current) => total + current.quantity, 0);
         const available = Object.hasOwn(stockByProductId, line.productId)
             ? stockByProductId[line.productId]
             : line.stockAvailable ?? null;
+        const variantQuantity = linesRef.current
+            .filter(current => current.variantId === line.variantId)
+            .reduce((total, current) => total + current.quantity, 0);
 
         if (existing && line.donationAmountInCents) {
-            return;
+            return null;
         }
-        if (available !== null && (existing?.quantity ?? 0) + quantity > available) return;
+        if (available !== null && productQuantity + quantity > available) return null;
+        if (line.manageInventory && line.variantStockAvailable !== null && line.variantStockAvailable !== undefined
+            && variantQuantity + quantity > line.variantStockAvailable) return null;
 
         const current = linesRef.current;
-        commit(existing
+        const next = existing
             ? current.map(item => (cartLineKey(item) === key ? { ...item, quantity: item.quantity + quantity } : item))
-            : [...current, line]);
+            : [...current, line];
+        commit(next);
         reportCartEvent(EcommerceTrackingEvent.AddToCart, line, quantity);
+        return next.find(item => cartLineKey(item) === key) ?? null;
     }, [commit, stockByProductId]);
 
     const removeLine = useCallback((key: string) => {
@@ -220,7 +237,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
         const available = Object.hasOwn(stockByProductId, line.productId)
             ? stockByProductId[line.productId]
             : line.stockAvailable ?? null;
-        if (available !== null && nextQuantity > available) return;
+        const otherProductQuantity = linesRef.current
+            .filter(item => item.productId === line.productId && cartLineKey(item) !== key)
+            .reduce((total, item) => total + item.quantity, 0);
+        const otherVariantQuantity = linesRef.current
+            .filter(item => item.variantId === line.variantId && cartLineKey(item) !== key)
+            .reduce((total, item) => total + item.quantity, 0);
+        if (available !== null && otherProductQuantity + nextQuantity > available) return;
+        if (line.manageInventory && line.variantStockAvailable !== null && line.variantStockAvailable !== undefined
+            && otherVariantQuantity + nextQuantity > line.variantStockAvailable) return;
 
         const delta = nextQuantity - line.quantity;
 
@@ -234,6 +259,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
             ? stockByProductId[line.productId]
             : line.stockAvailable ?? null
     ), [stockByProductId]);
+    const showAddedToCart = useCallback((key: string) => setAddedLineKey(key), []);
+    const closeAddedToCart = useCallback(() => setAddedLineKey(null), []);
 
     const value = useMemo<CartContextValue>(() => ({
         lines,
@@ -245,8 +272,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
         setQuantity,
         removeLine,
         getAvailableStock,
+        addedLineKey,
+        showAddedToCart,
+        closeAddedToCart,
         clear,
-    }), [lines, isLoading, addLine, setQuantity, removeLine, getAvailableStock, clear]);
+    }), [lines, isLoading, addLine, setQuantity, removeLine, getAvailableStock, addedLineKey, showAddedToCart, closeAddedToCart, clear]);
 
     return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

@@ -13,6 +13,7 @@ import stylesheet from '@/index.css?url';
 import { aiReadinessEnabled } from 'virtual:horizons-ai-readiness';
 import { HorizonsPreviewScripts } from './horizons-preview-scripts';
 import { CartProvider } from '@/hooks/use-ecommerce-cart';
+import { AddedToCartDialog } from '@/components/cart/added-to-cart-dialog';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { CookieBanner } from '@/components/cookie-banner';
@@ -60,7 +61,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 <HorizonsPreviewScripts />
             </head>
             <body suppressHydrationWarning>
-                <CartProvider><div id="root">{children}</div><CookieBanner /></CartProvider>
+                <CartProvider><div id="root">{children}</div><CookieBanner /><AddedToCartDialog /></CartProvider>
                 <ScrollRestoration />
                 <Scripts />
             </body>

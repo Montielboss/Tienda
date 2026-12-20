@@ -221,6 +221,14 @@
         opacity: .7;
     }
 
+    .product-row-scroll {
+        scrollbar-width: none;
+    }
+
+    .product-row-scroll::-webkit-scrollbar {
+        display: none;
+    }
+
     .hero-media {
         border-bottom: 6px solid var(--brand-accent);
     }

@@ -3,7 +3,7 @@ import { doc, setDoc } from 'firebase/firestore';
 import { Copy, LoaderCircle, Save, Type, X } from 'lucide-react';
 import { getProducts, EcommerceApiError, type ProductListItem } from '@/api/ecommerce-api';
 import { ComingSoon } from '@/components/home/coming-soon';
-import { Featured } from '@/components/home/featured';
+import { ProductCategoryRows } from '@/components/home/product-category-rows';
 import { Hero } from '@/components/home/hero';
 import { ShoppingGuide } from '@/components/home/shopping-guide';
 import { SiteFooter } from '@/components/site-footer';
@@ -140,7 +140,7 @@ function PublicStorePreview({ products, unavailable }: { products: ProductListIt
             <main>
                 <Hero />
                 <CategoryRail />
-                <Featured products={products} unavailable={unavailable} />
+                <ProductCategoryRows products={products} unavailable={unavailable} />
                 <ComingSoon />
                 <ShoppingGuide />
             </main>
@@ -179,7 +179,7 @@ export function StoreVisualEditor({ settings: savedSettings, onDirtyChange }: St
 
     useEffect(() => {
         let isActive = true;
-        getProducts({ limit: 8, sort_by: 'order', order: 'ASC', exclude_types: 'subscription' })
+        getProducts({ sort_by: 'order', order: 'ASC', exclude_types: 'subscription' })
             .then(result => {
                 if (isActive) setProducts(result.products);
             })
