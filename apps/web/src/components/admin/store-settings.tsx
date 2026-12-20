@@ -151,6 +151,7 @@ export function StoreSettingsPanel({ userEmail, onSignOut }: StoreSettingsPanelP
                 </label>
                 <ImageSettingField
                     title="Logo"
+                    recommendation="Recomendado: 600 × 200 px en horizontal y PNG transparente. Si es solo un símbolo, usa 512 × 512 px."
                     value={settings.store.logoUrl}
                     previewAlt={`Logo de ${settings.store.name}`}
                     busy={uploadingImage === 'logoUrl'}
@@ -160,6 +161,7 @@ export function StoreSettingsPanel({ userEmail, onSignOut }: StoreSettingsPanelP
                 />
                 <ImageSettingField
                     title="Portada"
+                    recommendation="Recomendado: 1920 × 1080 px (16:9). Centra lo importante porque se recorta distinto en celular y escritorio."
                     value={settings.store.coverUrl}
                     previewAlt={`Portada de ${settings.store.name}`}
                     busy={uploadingImage === 'coverUrl'}
@@ -262,6 +264,7 @@ export function StoreSettingsPanel({ userEmail, onSignOut }: StoreSettingsPanelP
 
 function ImageSettingField({
     title,
+    recommendation,
     value,
     previewAlt,
     busy,
@@ -270,6 +273,7 @@ function ImageSettingField({
     onUpload,
 }: {
     title: string;
+    recommendation: string;
     value: string;
     previewAlt: string;
     busy: boolean;
@@ -280,6 +284,7 @@ function ImageSettingField({
     return (
         <div className="grid gap-2 text-sm font-medium">
             <span>{title}</span>
+            <span className="text-xs font-normal text-muted-foreground">{recommendation}</span>
             <input type="url" value={value} onChange={event => onChange(event.target.value)} placeholder="Enlace https:// (opcional)" className="h-12 rounded-lg border border-border bg-background px-3" />
             <input ref={inputRef} type="file" accept="image/*" onChange={onUpload} className="sr-only" />
             <div className="flex flex-wrap items-center gap-3">
