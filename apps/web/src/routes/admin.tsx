@@ -593,19 +593,6 @@ export default function AdminProducts() {
             setFormError('Escribe un nombre y un precio válido en pesos.');
             return;
         }
-        const image = imageUrl.trim();
-        if (image) {
-            try {
-                const parsedImageUrl = new URL(image);
-                if (parsedImageUrl.protocol !== 'https:' && parsedImageUrl.protocol !== 'http:') {
-                    setFormError('La foto debe tener un enlace público que empiece con http o https.');
-                    return;
-                }
-            } catch {
-                setFormError('Escribe un enlace válido para la foto o deja el campo vacío.');
-                return;
-            }
-        }
 
         setIsSaving(true);
         try {
@@ -1088,7 +1075,7 @@ export default function AdminProducts() {
                                             </div>
                                             {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
                                             {message && <p role="status" className="text-sm text-primary">{message}</p>}
-                                            <button type="submit" className="primary-button w-full" disabled={isSaving || isUploadingImage}>
+                                            <button type="submit" className="primary-button w-full" disabled={isSaving || isUploadingGallery}>
                                                 {isSaving ? <LoaderCircle size={16} className="animate-spin" /> : <PackageCheck size={17} />}
                                                 {isSaving ? 'Guardando…' : editingProductId ? 'Guardar cambios' : 'Guardar producto'}
                                             </button>
