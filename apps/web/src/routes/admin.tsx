@@ -503,6 +503,7 @@ export default function AdminProducts() {
 
             let nextPhotos = currentPhotos;
             let nextVideos = currentVideos;
+            const newItems: GalleryItem[] = [];
 
             for (const file of files) {
                 if (file.type.startsWith('image/')) {
@@ -540,16 +541,18 @@ export default function AdminProducts() {
                     continue;
                 }
 
-                setGallery(current => [...current, {
+                newItems.push({
                     id: `new-${Date.now()}-${Math.random().toString(36).slice(2)}`,
                     url: URL.createObjectURL(file),
                     type: file.type.startsWith('image/') ? 'image' : 'video',
                     isPrimary: false,
                     file,
-                }]);
+                });
             }
 
-            if (wasEmpty) {
+            setGallery(current => [...current, ...newItems]);
+
+            if (wasEmpty && newItems.length > 0) {
                 setGallery(current => {
                     if (current.length === 0) return current;
                     return current.map((item, index) => ({
@@ -599,12 +602,6 @@ export default function AdminProducts() {
             const primaryItem = gallery.find(item => item.isPrimary);
             const mainImage = primaryItem?.url ?? '';
 
-            const galleryItems = gallery.map((item, index) => ({
-                url: item.url,
-                order: index,
-                type: item.type,
-            }));
-
             const uploadPromises = gallery
                 .filter(item => item.file)
                 .map(async (item) => {
@@ -613,22 +610,17 @@ export default function AdminProducts() {
                 });
 
             const uploadResults = await Promise.all(uploadPromises);
+            const uploadMap = new Map(uploadResults.map(r => [r.itemId, r]));
 
-            const finalGallery = galleryItems.map(item => {
-                const uploaded = uploadResults.find(r => {
-                    const match = gallery.find(g => g.url === item.url && g.type === item.type);
-                    return match && match.id === item.id && match.file;
-                });
-                if (uploaded) {
-                    return { url: uploaded.url, order: item.order, type: uploaded.type };
+            const finalGallery = gallery.map((item, index) => {
+                const uploaded = uploadMap.get(item.id);
+                if (uploaded && item.file) {
+                    return { url: uploaded.url, order: index, type: uploaded.type };
                 }
-                return item;
+                return { url: item.url, order: index, type: item.type };
             });
 
-            const finalMainImage = uploadResults.find(r => {
-                const match = gallery.find(g => g.id === primaryItem?.id && g.file);
-                return match ? r.itemId === match.id : false;
-            })?.url ?? mainImage;
+            const finalMainImage = primaryItem ? (uploadMap.get(primaryItem.id)?.url ?? primaryItem.url) : '';
 
             if (editingProductId) {
                 const product = dashboardProducts.find(item => item.id === editingProductId);
@@ -640,7 +632,8 @@ export default function AdminProducts() {
                     image: finalMainImage,
                     category,
                     stockAvailable: stockUnits,
-                }, finalGallery));
+                    images: finalGallery,
+                }));
                 setMessage('Producto actualizado.');
             } else {
                 const productRef = doc(collection(db, 'products'));
