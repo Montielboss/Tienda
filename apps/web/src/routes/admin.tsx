@@ -88,6 +88,18 @@ function productTimestamp(value: unknown): number | null {
     return null;
 }
 
+function firstImageUrl(data: Record<string, unknown>): string {
+    const images = data.images;
+    if (Array.isArray(images)) {
+        for (const item of images) {
+            const url = typeof item === 'string' ? item.trim() : isRecord(item) ? firstString(item, ['url', 'image_url']) : '';
+            const type = isRecord(item) ? firstString(item, ['type']) : '';
+            if (url && type !== 'video') return url;
+        }
+    }
+    return firstString(data, ['image', 'image_url', 'imagen']);
+}
+
 function toAdminProduct(id: string, value: unknown): AdminProduct {
     const data = isRecord(value) ? value : {};
     const cents = finiteNumber(data.price_in_cents);
@@ -99,7 +111,7 @@ function toAdminProduct(id: string, value: unknown): AdminProduct {
         title: firstString(data, ['title', 'name', 'nombre']) || 'Producto sin nombre',
         description: firstString(data, ['description', 'descripcion']),
         price,
-        image: firstString(data, ['image', 'image_url', 'imagen']),
+        image: firstImageUrl(data),
         category: firstString(data, ['category', 'categoria']),
         stockAvailable: trackedProductUnits(data),
         createdAt: productTimestamp(data.createdAt),
