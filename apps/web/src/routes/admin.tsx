@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import { Timestamp, collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, runTransaction, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
-import { ArrowLeft, BadgeCheck, Bell, Check, Copy, Eye, EyeOff, Home, ImagePlus, LogIn, LogOut, LoaderCircle, Menu, Minus, Package, PackageCheck, Pencil, Plus, Settings, ShoppingBag, Store, Trash2, X } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, Bell, Check, Copy, Eye, EyeOff, Home, ImagePlus, LogIn, LogOut, LoaderCircle, Menu, Minus, Package, PackageCheck, Pencil, Play, Plus, Settings, ShoppingBag, Store, Trash2, X } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
-import { uploadImageToCloudinary } from '@/lib/cloudinary';
+import { uploadImageToCloudinary, uploadFileToCloudinary, checkVideoDuration } from '@/lib/cloudinary';
 import { CATEGORIES } from '@/constants/store';
 import { StoreSettingsPanel } from '@/components/admin/store-settings';
 import { StoreVisualEditor } from '@/components/admin/store-visual-editor';
@@ -24,6 +24,15 @@ type AdminProduct = {
     category: string;
     stockAvailable: number | null;
     createdAt: number | null;
+};
+
+type GalleryItem = {
+    id: string;
+    url: string;
+    type: 'image' | 'video';
+    isPrimary: boolean;
+    file?: File;
+    isUploading?: boolean;
 };
 
 type AdminTab = 'inicio' | 'productos' | 'tienda' | 'ventas' | 'ajustes';
@@ -104,6 +113,7 @@ function productUpdatePatch(product: AdminProduct, fields: {
     image: string;
     category: string;
     stockAvailable: number | null;
+    images?: { url: string; order: number; type: string }[];
 }): Record<string, unknown> {
     const data = product.data;
     const existingKey = (keys: string[], fallback: string) => keys.find(key => key in data) ?? fallback;
@@ -116,6 +126,7 @@ function productUpdatePatch(product: AdminProduct, fields: {
         [priceKey]: priceKey === 'price_in_cents' ? Math.round(fields.price * 100) : fields.price,
         [existingKey(['image', 'image_url', 'imagen'], 'image')]: fields.image,
         [existingKey(['category', 'categoria'], 'category')]: fields.category,
+        ...(fields.images ? { images: fields.images } : {}),
         ...(fields.stockAvailable === null ? {} : {
             inventory: { ...inventory, unitsAvailable: fields.stockAvailable },
         }),
@@ -246,8 +257,8 @@ export default function AdminProducts() {
     const [isCreatingCategory, setIsCreatingCategory] = useState(false);
     const [categoryError, setCategoryError] = useState('');
     const [categoryMessage, setCategoryMessage] = useState('');
-    const [imageUrl, setImageUrl] = useState('');
-    const [isUploadingImage, setIsUploadingImage] = useState(false);
+    const [gallery, setGallery] = useState<GalleryItem[]>([]);
+    const [isUploadingGallery, setIsUploadingGallery] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [message, setMessage] = useState('');
     const [formError, setFormError] = useState('');
@@ -258,7 +269,7 @@ export default function AdminProducts() {
     const [orderActionError, setOrderActionError] = useState('');
     const [resolvingOrderId, setResolvingOrderId] = useState<string | null>(null);
     const [alertedOrderId, setAlertedOrderId] = useState<string | null>(null);
-    const imageInputRef = useRef<HTMLInputElement>(null);
+    const galleryInputRef = useRef<HTMLInputElement>(null);
 
     useEffect(() => onAuthStateChanged(auth, nextUser => {
         setUser(nextUser);
@@ -373,7 +384,7 @@ export default function AdminProducts() {
         setPrice('');
         setStockUnits(1);
         setCategory(CATEGORIES[0]);
-        setImageUrl('');
+        setGallery([]);
         setNewCategoryName('');
         setCategoryError('');
         setCategoryMessage('');
@@ -400,7 +411,25 @@ export default function AdminProducts() {
         setPrice(product.price === null ? '' : String(product.price));
         setStockUnits(product.stockAvailable);
         setCategory(product.category || CATEGORIES[0]);
-        setImageUrl(product.image);
+        const existingImages: GalleryItem[] = [];
+        if (product.image) {
+            existingImages.push({
+                id: `main-${product.id}`,
+                url: product.image,
+                type: 'image',
+                isPrimary: true,
+            });
+        }
+        (product as unknown as { images?: { url: string; order: number; type?: string }[] }).images?.forEach((img, index) => {
+            if (product.image && img.url === product.image) return;
+            existingImages.push({
+                id: `img-${index}-${product.id}`,
+                url: img.url,
+                type: (img.type as 'image' | 'video') ?? 'image',
+                isPrimary: false,
+            });
+        });
+        setGallery(existingImages);
         if (product.category) {
             setCustomCategories(current => uniqueCategoryNames([...current, product.category])
                 .filter(name => !CATEGORIES.some(item => normalizeCategoryName(item) === normalizeCategoryName(name))));
@@ -458,22 +487,95 @@ export default function AdminProducts() {
         }
     }
 
-    async function handleImageSelection(event: ChangeEvent<HTMLInputElement>) {
-        const file = event.currentTarget.files?.[0];
+    async function handleGallerySelection(event: ChangeEvent<HTMLInputElement>) {
+        const files = Array.from(event.currentTarget.files ?? []);
         event.currentTarget.value = '';
-        if (!file) return;
+        if (!files.length) return;
 
         setMessage('');
         setFormError('');
-        setIsUploadingImage(true);
+        setIsUploadingGallery(true);
+
         try {
-            setImageUrl(await uploadImageToCloudinary(file));
-            setMessage('Foto subida. Guarda el producto para mostrarla en la tienda.');
+            const wasEmpty = gallery.length === 0;
+            const currentPhotos = gallery.filter(item => item.type === 'image').length;
+            const currentVideos = gallery.filter(item => item.type === 'video').length;
+
+            let nextPhotos = currentPhotos;
+            let nextVideos = currentVideos;
+
+            for (const file of files) {
+                if (file.type.startsWith('image/')) {
+                    if (nextPhotos >= 10) {
+                        setFormError('Máximo 10 fotos por producto.');
+                        continue;
+                    }
+                    if (file.size > 5 * 1024 * 1024) {
+                        setFormError('Cada foto debe pesar menos de 5 MB.');
+                        continue;
+                    }
+                    nextPhotos++;
+                } else if (file.type.startsWith('video/')) {
+                    if (nextVideos >= 2) {
+                        setFormError('Máximo 2 videos por producto.');
+                        continue;
+                    }
+                    if (file.size > 25 * 1024 * 1024) {
+                        setFormError('Cada video debe pesar menos de 25 MB.');
+                        continue;
+                    }
+                    try {
+                        const duration = await checkVideoDuration(file);
+                        if (duration > 30) {
+                            setFormError(`El video dura ${Math.round(duration)} segundos. Máximo 30 segundos.`);
+                            continue;
+                        }
+                    } catch {
+                        setFormError('No se pudo leer la duración del video.');
+                        continue;
+                    }
+                    nextVideos++;
+                } else {
+                    setFormError('Solo se permiten imágenes y videos.');
+                    continue;
+                }
+
+                setGallery(current => [...current, {
+                    id: `new-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+                    url: URL.createObjectURL(file),
+                    type: file.type.startsWith('image/') ? 'image' : 'video',
+                    isPrimary: false,
+                    file,
+                }]);
+            }
+
+            if (wasEmpty) {
+                setGallery(current => {
+                    if (current.length === 0) return current;
+                    return current.map((item, index) => ({
+                        ...item,
+                        isPrimary: index === 0 && item.type === 'image',
+                    }));
+                });
+            }
         } catch (error) {
-            setFormError(error instanceof Error ? error.message : 'No se pudo subir la foto.');
+            setFormError(error instanceof Error ? error.message : 'No se pudo procesar la selección.');
         } finally {
-            setIsUploadingImage(false);
+            setIsUploadingGallery(false);
         }
+    }
+
+    function removeGalleryItem(itemId: string) {
+        setGallery(current => current.filter(item => item.id !== itemId));
+    }
+
+    function setPrimaryGalleryItem(itemId: string) {
+        setGallery(current =>
+            current.map(item => ({
+                ...item,
+                isPrimary: item.id === itemId && item.type === 'image',
+            })),
+        );
     }
 
     async function saveProduct(event: FormEvent<HTMLFormElement>) {
@@ -507,6 +609,40 @@ export default function AdminProducts() {
 
         setIsSaving(true);
         try {
+            const primaryItem = gallery.find(item => item.isPrimary);
+            const mainImage = primaryItem?.url ?? '';
+
+            const galleryItems = gallery.map((item, index) => ({
+                url: item.url,
+                order: index,
+                type: item.type,
+            }));
+
+            const uploadPromises = gallery
+                .filter(item => item.file)
+                .map(async (item) => {
+                    const result = await uploadFileToCloudinary(item.file);
+                    return { itemId: item.id, url: result.url, type: result.type as 'image' | 'video' };
+                });
+
+            const uploadResults = await Promise.all(uploadPromises);
+
+            const finalGallery = galleryItems.map(item => {
+                const uploaded = uploadResults.find(r => {
+                    const match = gallery.find(g => g.url === item.url && g.type === item.type);
+                    return match && match.id === item.id && match.file;
+                });
+                if (uploaded) {
+                    return { url: uploaded.url, order: item.order, type: uploaded.type };
+                }
+                return item;
+            });
+
+            const finalMainImage = uploadResults.find(r => {
+                const match = gallery.find(g => g.id === primaryItem?.id && g.file);
+                return match ? r.itemId === match.id : false;
+            })?.url ?? mainImage;
+
             if (editingProductId) {
                 const product = dashboardProducts.find(item => item.id === editingProductId);
                 if (!product) throw new Error('No encontramos el producto que intentas editar. Recarga la lista e inténtalo de nuevo.');
@@ -514,10 +650,10 @@ export default function AdminProducts() {
                     title: title.trim(),
                     description: description.trim(),
                     price: numericPrice,
-                    image,
+                    image: finalMainImage,
                     category,
                     stockAvailable: stockUnits,
-                }));
+                }, finalGallery));
                 setMessage('Producto actualizado.');
             } else {
                 const productRef = doc(collection(db, 'products'));
@@ -525,8 +661,9 @@ export default function AdminProducts() {
                     title: title.trim(),
                     description: description.trim(),
                     price: numericPrice,
-                    image,
+                    image: finalMainImage,
                     category,
+                    images: finalGallery,
                     inventory: { unitsAvailable: stockUnits ?? 1 },
                     createdAt: serverTimestamp(),
                 });
@@ -913,17 +1050,41 @@ export default function AdminProducts() {
                                             )}
                                             {categoryError && <p role="alert" className="text-sm text-destructive">{categoryError}</p>}
                                             {categoryMessage && <p role="status" className="text-sm text-primary">{categoryMessage}</p>}
-                                            <label className="grid gap-2 text-sm font-medium">Foto del producto (opcional)
-                                                <input type="url" value={imageUrl} onChange={event => setImageUrl(event.target.value)} placeholder="https://..." className="h-12 rounded-lg border border-border bg-background px-3" />
-                                                <span className="text-xs font-normal text-muted-foreground">Pega un enlace público o elige una foto desde tu teléfono.</span>
+                                            <label className="grid gap-2 text-sm font-medium">Fotos y videos del producto
+                                                <span className="text-xs font-normal text-muted-foreground">
+                                                    Máximo 10 fotos (5 MB c/u) y 2 videos (25 MB, 30 s c/u)
+                                                </span>
                                             </label>
-                                            <input ref={imageInputRef} type="file" accept="image/*" onChange={handleImageSelection} className="sr-only" />
+                                            <input ref={galleryInputRef} type="file" accept="image/*,video/*" multiple onChange={handleGallerySelection} className="sr-only" />
                                             <div className="flex flex-wrap items-center gap-3">
-                                                <button type="button" className="outline-button w-full sm:w-fit" onClick={() => imageInputRef.current?.click()} disabled={isUploadingImage || isSaving}>
-                                                    {isUploadingImage ? <LoaderCircle size={16} className="animate-spin" /> : <ImagePlus size={16} />}
-                                                    {isUploadingImage ? 'Subiendo foto…' : 'Subir foto'}
+                                                <button type="button" className="outline-button w-full sm:w-fit" onClick={() => galleryInputRef.current?.click()} disabled={isUploadingGallery || isSaving}>
+                                                    {isUploadingGallery ? <LoaderCircle size={16} className="animate-spin" /> : <ImagePlus size={16} />}
+                                                    {isUploadingGallery ? 'Subiendo…' : 'Subir fotos y videos'}
                                                 </button>
-                                                {imageUrl.trim() && <img src={imageUrl.trim()} alt={`Vista previa de ${title.trim() || 'la foto del producto'}`} className="h-20 w-20 rounded-lg border border-border object-cover" />}
+                                                {gallery.length > 0 && (
+                                                    <div className="flex flex-wrap gap-2">
+                                                        {gallery.map((item, index) => (
+                                                            <div key={item.id} className="relative flex flex-col items-center gap-1">
+                                                                {item.type === 'video' ? (
+                                                                    <video src={item.url} alt="" className="h-20 w-24 rounded-lg border border-border object-cover" muted />
+                                                                ) : (
+                                                                    <img src={item.url} alt="" className="h-20 w-24 rounded-lg border border-border object-cover" />
+                                                                )}
+                                                                {item.type === 'video' && <div className="absolute -top-2 -right-2 bg-background p-1 rounded-full"><Play size={10} /></div>}
+                                                                {item.isPrimary && <span className="text-[10px] font-semibold text-primary">Principal</span>}
+                                                                {!item.isPrimary && item.type === 'image' && (
+                                                                    <button type="button" onClick={() => setPrimaryGalleryItem(item.id)} className="text-[10px] font-medium text-primary hover:underline" size="sm">Principal</button>
+                                                                )}
+                                                                <button type="button" onClick={() => removeGalleryItem(item.id)} className="absolute -top-2 -right-2 rounded-full bg-destructive/90 p-1 text-white hover:bg-destructive" aria-label="Eliminar"><X size={12} /></button>
+                                                                <div className="text-[10px] text-muted-foreground truncate w-24">{index + 1}</div>
+                                                            </div>
+                                                        ))}
+                                                        {gallery.filter(i => i.type === 'image').length >= 10 && gallery.filter(i => i.type === 'image').length > 0 &&
+                                                            <span className="text-xs text-muted-foreground">Límite de fotos alcanzado</span>}
+                                                        {gallery.filter(i => i.type === 'video').length >= 2 &&
+                                                            <span className="text-xs text-muted-foreground">Límite de videos alcanzado</span>}
+                                                    </div>
+                                                )}
                                             </div>
                                             {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
                                             {message && <p role="status" className="text-sm text-primary">{message}</p>}

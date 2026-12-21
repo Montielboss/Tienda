@@ -46,6 +46,7 @@ export interface ProductListItem {
   url_handle: string;
   stockAvailable: number | null;
   image?: string | null;
+  images?: { url: string; order: number; type: string }[];
   price_in_cents: number;
   price_formatted: string;
   currency_info: CurrencyInfo;
@@ -62,7 +63,7 @@ export interface ProductListItem {
 export interface Product extends ProductListItem {
   description: string;
   currency: string;
-  images: { url: string; order: number }[];
+  images: { url: string; order: number; type: string }[];
   additional_info: { id: string; title: string; description: string; order: number }[];
   related_products: {
     related_type: string;
@@ -313,9 +314,9 @@ export function normalizeProduct(id: string, value: unknown): Product {
       .map((item, index) => {
         const imageData = productData(item);
         const url = typeof item === "string" ? text(item) : text(imageData.url);
-        return url ? { url, order: number(imageData.order) ?? index } : null;
+        return url ? { url, order: number(imageData.order) ?? index, type: text(imageData.type) ?? 'image' } : null;
       })
-      .filter((item): item is { url: string; order: number } => item !== null),
+      .filter((item): item is { url: string; order: number; type: string } => item !== null),
     additional_info: values(data.additional_info)
       .map((item, index) => {
         const info = productData(item);
