@@ -1,1 +1,0 @@
-import{n as e,u as t}from"./ecommerce-api-B8AVvrLu.js";async function n(){try{let{products:e}=await t({limit:2e3,sort_by:`order`,order:`ASC`,exclude_types:`subscription`});return{products:e,unavailable:!1}}catch(t){if(t instanceof e&&t.status===404)throw new Response(`No encontrado`,{status:404});return{products:[],unavailable:!0}}}export{n as clientLoader};

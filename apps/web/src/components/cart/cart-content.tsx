@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowUpRight, Minus, Plus, Trash2, ShoppingBag } from 'lucid
 import { cartLineKey, useCart } from '@/hooks/use-ecommerce-cart';
 import { EcommerceTrackingEvent, formatCurrency, trackEcommerceEvent } from '@/api/ecommerce-api';
 import { useStoreSettings } from '@/hooks/use-store-settings';
+import { cn } from '@/lib/utils';
 import { PaymentNotice } from '@/components/payment-notice';
 import { WhatsAppIcon } from '@/components/whatsapp-icon';
 import { useWhatsAppOrder } from '@/hooks/use-whatsapp-order';
@@ -39,6 +40,17 @@ export function CartContent() {
         return available !== null && line.quantity > available;
     });
 
+    const freeShippingThresholdInCents = settings.orders.freeShippingFrom === null
+        ? null
+        : Math.round(settings.orders.freeShippingFrom * 100);
+    const showFreeShippingBar = freeShippingThresholdInCents !== null && freeShippingThresholdInCents > 0;
+    const subtotalInCents = totals.subtotalInCents;
+    const freeShippingReached = showFreeShippingBar && subtotalInCents >= freeShippingThresholdInCents;
+    const missingForFreeShipping = Math.max(0, freeShippingThresholdInCents - subtotalInCents);
+    const freeShippingProgress = showFreeShippingBar
+        ? Math.min(100, Math.round((subtotalInCents / freeShippingThresholdInCents) * 100))
+        : 0;
+
     useEffect(() => {
         if (!cart.isLoading && cart.lines.length) {
             trackEcommerceEvent({
@@ -57,6 +69,23 @@ export function CartContent() {
             <Link to="/tienda" className="mb-9 inline-flex min-h-11 items-center gap-2 text-xs text-muted-foreground"><ArrowLeft size={14} /> Seguir explorando</Link>
             <p className="eyebrow mb-3 text-muted-foreground">TUS PRÓXIMOS FAVORITOS</p>
             <h1 className="section-title mb-10">Mi carrito.</h1>
+            {showFreeShippingBar && (
+                <div className="mb-8">
+                    <p className="mb-2 flex items-center justify-between gap-2 text-xs font-medium leading-none">
+                        <span className={freeShippingReached ? 'text-foreground' : 'text-muted-foreground'}>
+                            {freeShippingReached
+                                ? '¡Ya tienes envío gratis!'
+                                : `Te faltan ${formatCurrency(missingForFreeShipping, cart.currencyInfo ?? undefined)} para envío gratis`}
+                        </span>
+                    </p>
+                    <div className="w-full h-1.5 overflow-hidden rounded-full bg-muted">
+                        <div
+                            className={cn('h-full transition-all duration-300 ease-out', freeShippingReached ? 'bg-[#25D366]' : 'bg-primary')}
+                            style={{ width: `${freeShippingProgress}%` }}
+                        />
+                    </div>
+                </div>
+            )}
             {cart.isLoading ? (
                 <div role="status" aria-label="Cargando carrito" className="grid gap-5">
                     <div className="h-28 animate-pulse bg-muted" />
