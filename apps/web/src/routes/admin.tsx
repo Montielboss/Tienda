@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import { Timestamp, collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, runTransaction, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
-import { ArrowLeft, BadgeCheck, Bell, Check, Copy, Eye, EyeOff, Home, ImagePlus, LogIn, LogOut, LoaderCircle, Menu, Minus, Package, PackageCheck, Pencil, Play, Plus, Settings, ShoppingBag, Store, Trash2, X } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, Bell, Check, ChevronDown, Copy, Eye, EyeOff, Home, ImagePlus, LogIn, LogOut, LoaderCircle, Menu, Minus, Package, PackageCheck, Pencil, Play, Plus, Settings, ShoppingBag, Store, Trash2, X } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { uploadImageToCloudinary, uploadFileToCloudinary, checkVideoDuration } from '@/lib/cloudinary';
 import { CATEGORIES } from '@/constants/store';
@@ -274,6 +274,8 @@ export default function AdminProducts() {
     const [isSaving, setIsSaving] = useState(false);
     const [message, setMessage] = useState('');
     const [formError, setFormError] = useState('');
+    const [filterCategory, setFilterCategory] = useState<string | null>(null);
+    const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
     const [clipboardMessage, setClipboardMessage] = useState('');
     const [orders, setOrders] = useState<StoreOrder[]>([]);
     const [ordersLoading, setOrdersLoading] = useState(true);
@@ -282,6 +284,17 @@ export default function AdminProducts() {
     const [resolvingOrderId, setResolvingOrderId] = useState<string | null>(null);
     const [alertedOrderId, setAlertedOrderId] = useState<string | null>(null);
     const galleryInputRef = useRef<HTMLInputElement>(null);
+    const categoryMenuRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        const handleClickOutside = (e: MouseEvent) => {
+            if (categoryMenuOpen && categoryMenuRef.current && !categoryMenuRef.current.contains(e.target as Node)) {
+                setCategoryMenuOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, [categoryMenuOpen]);
 
     useEffect(() => onAuthStateChanged(auth, nextUser => {
         setUser(nextUser);
@@ -963,14 +976,30 @@ export default function AdminProducts() {
 
                         {activeTab === 'productos' && productSection === 'productos' && (
                             <section className="grid gap-4">
-                                <div className="flex items-center justify-between gap-3">
-                                    <div>
-                                        <h2 className="text-xl font-bold">Productos</h2>
-                                        <p className="mt-1 text-sm text-muted-foreground">{dashboardProducts.length} publicados</p>
-                                    </div>
-                                    <button type="button" onClick={() => openProductEditor()} className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white hover:bg-emerald-700"><Plus size={18} /> Agregar</button>
-                                </div>
+                                {(() => {
+                                    const allCategories = uniqueCategoryNames([...CATEGORIES, ...customCategories, ...dashboardProducts.map(p => p.category)]);
+                                    const filteredProducts = filterCategory === null ? dashboardProducts : dashboardProducts.filter(p => p.category === filterCategory);
+                                    const filterLabel = filterCategory === null ? 'Todas' : filterCategory;
+                                    return (
+                                        <>
+                                            <div className="flex items-center justify-between gap-3">
+                                                <div>
+                                                    <h2 className="text-xl font-bold">Productos</h2>
+                                                    <p className="mt-1 text-sm text-muted-foreground">{filteredProducts.length} publicados{filterCategory !== null ? ` · ${filteredProducts.length} de ${dashboardProducts.length}` : ''}</p>
+                                                </div>
+                                                <div className="flex items-center gap-2">
+                                                     <div ref={categoryMenuRef} className="relative inline-block" onClick={e => e.stopPropagation()}>
+                                                        <button type="button" onClick={() => setCategoryMenuOpen(open => !open)} className="flex h-11 w-32 items-center justify-between rounded-xl border border-border bg-background px-3 text-sm text-left hover:bg-muted focus:outline-none"><span>{filterLabel}</span><ChevronDown size={14} className="text-muted-foreground" /></button>
+                                                        {categoryMenuOpen && <div className="absolute z-50 mt-1 w-32 rounded-xl border border-border bg-background shadow-lg py-2 animate-in fade-in slide-in-from-top-2 duration-200"><button type="button" onClick={() => { setFilterCategory(null); setCategoryMenuOpen(false); }} className="flex w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-sm hover:bg-muted {filterCategory === null ? 'bg-primary text-primary-foreground' : ''}"><span>Todas</span>{filterCategory === null && <Check size={14} />}</button>{allCategories.map(cat => <button key={cat} type="button" onClick={() => { setFilterCategory(cat); setCategoryMenuOpen(false); }} className="flex w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-sm hover:bg-muted {filterCategory === cat ? 'bg-primary text-primary-foreground' : ''}"><span>{cat}</span>{filterCategory === cat && <Check size={14} />}</button>)}</div>}
+                                                    </div>
+                                                    <button type="button" onClick={() => openProductEditor()} className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white hover:bg-emerald-700"><Plus size={18} /> Agregar</button>
+                                                </div>
+                                            </div>
 
+                                            {filteredProducts.length === 0 && filterCategory !== null && <p className="text-sm text-muted-foreground">No hay productos en la categoría "{filterCategory}".</p>}
+                                        </>
+                                    );
+                                })()}
                                 {editorOpen && (
                                     <section id="product-editor" className="rounded-2xl border border-border bg-background p-4 shadow-sm sm:p-6">
                                         <div className="mb-5 flex items-center justify-between gap-3">
@@ -1090,9 +1119,9 @@ export default function AdminProducts() {
 
                                 {dashboardLoading ? (
                                     <p role="status" className="rounded-xl border border-border bg-background p-5 text-sm text-muted-foreground">Cargando productos…</p>
-                                ) : dashboardProducts.length ? (
+                                ) : filteredProducts.length ? (
                                     <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-background">
-                                        {dashboardProducts.map(product => (
+                                        {filteredProducts.map(product => (
                                             <article key={product.id} className="flex items-center gap-3 p-3">
                                                 {product.image ? <img src={product.image} alt="" className="h-14 w-14 shrink-0 rounded-lg bg-muted object-cover" /> : <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"><Package size={22} /></div>}
                                                 <div className="min-w-0 flex-1">
@@ -1108,7 +1137,7 @@ export default function AdminProducts() {
                                             </article>
                                         ))}
                                     </div>
-                                ) : !editorOpen ? (
+                                ) : filterCategory === null && !editorOpen ? (
                                     <p className="rounded-xl border border-dashed border-border bg-background p-5 text-sm text-muted-foreground">Aún no hay productos.</p>
                                 ) : null}
                             </section>
