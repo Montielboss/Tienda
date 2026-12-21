@@ -420,7 +420,7 @@ export default function AdminProducts() {
                 isPrimary: true,
             });
         }
-        (product as unknown as { images?: { url: string; order: number; type?: string }[] }).images?.forEach((img, index) => {
+        (product.data.images as { url: string; order: number; type?: string }[] ?? []).forEach((img, index) => {
             if (product.image && img.url === product.image) return;
             existingImages.push({
                 id: `img-${index}-${product.id}`,
