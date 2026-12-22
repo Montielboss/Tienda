@@ -798,6 +798,10 @@ export default function AdminProducts() {
         .filter(order => order.status === 'aceptado')
         .reduce((total, order) => total + (order.total ?? 0), 0);
     const alertedOrder = orders.find(order => order.id === alertedOrderId && order.status === 'pendiente');
+    const productCategories = dashboardProducts.map(p => typeof p.category === 'string' ? p.category : '');
+    const allCategories = uniqueCategoryNames([...CATEGORIES, ...customCategories, ...productCategories]);
+    const filteredProducts = filterCategory === null ? dashboardProducts : dashboardProducts.filter(p => typeof p.category === 'string' && p.category === filterCategory);
+    const filterLabel = filterCategory === null ? 'Todas' : filterCategory;
 
     return (
         <main className="min-h-[100dvh] bg-muted/30 pb-24">
@@ -976,19 +980,14 @@ export default function AdminProducts() {
 
                         {activeTab === 'productos' && productSection === 'productos' && (
                             <section className="grid gap-4">
-                                {(() => {
-                                    const allCategories = uniqueCategoryNames([...CATEGORIES, ...customCategories, ...dashboardProducts.map(p => p.category)]);
-                                    const filteredProducts = filterCategory === null ? dashboardProducts : dashboardProducts.filter(p => p.category === filterCategory);
-                                    const filterLabel = filterCategory === null ? 'Todas' : filterCategory;
-                                    return (
-                                        <>
-                                            <div className="flex items-center justify-between gap-3">
+                                <>
+                                    <div className="flex items-center justify-between gap-3">
                                                 <div>
                                                     <h2 className="text-xl font-bold">Productos</h2>
                                                     <p className="mt-1 text-sm text-muted-foreground">{filteredProducts.length} publicados{filterCategory !== null ? ` · ${filteredProducts.length} de ${dashboardProducts.length}` : ''}</p>
                                                 </div>
                                                 <div className="flex items-center gap-2">
-                                                     <div ref={categoryMenuRef} className="relative inline-block" onClick={e => e.stopPropagation()}>
+                                                    <div ref={categoryMenuRef} className="relative inline-block" onClick={e => e.stopPropagation()}>
                                                         <button type="button" onClick={() => setCategoryMenuOpen(open => !open)} className="flex h-11 w-32 items-center justify-between rounded-xl border border-border bg-background px-3 text-sm text-left hover:bg-muted focus:outline-none"><span>{filterLabel}</span><ChevronDown size={14} className="text-muted-foreground" /></button>
                                                         {categoryMenuOpen && <div className="absolute z-50 mt-1 w-32 rounded-xl border border-border bg-background shadow-lg py-2 animate-in fade-in slide-in-from-top-2 duration-200"><button type="button" onClick={() => { setFilterCategory(null); setCategoryMenuOpen(false); }} className="flex w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-sm hover:bg-muted {filterCategory === null ? 'bg-primary text-primary-foreground' : ''}"><span>Todas</span>{filterCategory === null && <Check size={14} />}</button>{allCategories.map(cat => <button key={cat} type="button" onClick={() => { setFilterCategory(cat); setCategoryMenuOpen(false); }} className="flex w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-sm hover:bg-muted {filterCategory === cat ? 'bg-primary text-primary-foreground' : ''}"><span>{cat}</span>{filterCategory === cat && <Check size={14} />}</button>)}</div>}
                                                     </div>
@@ -996,10 +995,8 @@ export default function AdminProducts() {
                                                 </div>
                                             </div>
 
-                                            {filteredProducts.length === 0 && filterCategory !== null && <p className="text-sm text-muted-foreground">No hay productos en la categoría "{filterCategory}".</p>}
+                                             {filteredProducts.length === 0 && filterCategory !== null && <p className="text-sm text-muted-foreground">No hay productos en la categoría "{filterCategory}".</p>}
                                         </>
-                                    );
-                                })()}
                                 {editorOpen && (
                                     <section id="product-editor" className="rounded-2xl border border-border bg-background p-4 shadow-sm sm:p-6">
                                         <div className="mb-5 flex items-center justify-between gap-3">
