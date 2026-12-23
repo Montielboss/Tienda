@@ -3,7 +3,6 @@ import { seo } from '@/lib/seo';
 import { getProducts, EcommerceApiError } from '@/api/ecommerce-api';
 import { HERO_IMAGE } from '@/constants/store';
 import { Hero } from '@/components/home/hero';
-import { CategoryRail } from '@/components/home/category-rail';
 import { ProductCategoryRows } from '@/components/home/product-category-rows';
 import { ComingSoon } from '@/components/home/coming-soon';
 import { ShoppingGuide } from '@/components/home/shopping-guide';
@@ -16,5 +15,5 @@ export async function clientLoader() {
     catch (error) { if (error instanceof EcommerceApiError && error.status === 404) throw new Response('No encontrado', { status: 404 }); return { products: [], unavailable: true }; }
 }
 export default function HomePage({ loaderData }: Route.ComponentProps) {
-    return <main className="home-page"><Hero /><div className="home-categories"><CategoryRail /></div><ProductCategoryRows products={loaderData.products} unavailable={loaderData.unavailable} /><ComingSoon /><ShoppingGuide /></main>;
+    return <main className="home-page"><Hero /><ProductCategoryRows products={loaderData.products} unavailable={loaderData.unavailable} /><ComingSoon /><ShoppingGuide /></main>;
 }

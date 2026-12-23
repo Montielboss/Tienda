@@ -146,10 +146,6 @@
     color: #625e58;
 }
 
-.home-page .home-categories {
-    order: 4;
-}
-
 @media (min-width: 768px) {
     .home-page .home-hero-photo {
         aspect-ratio: 2.7;
