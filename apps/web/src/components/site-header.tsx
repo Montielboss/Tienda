@@ -46,6 +46,7 @@ export function SiteHeader() {
                     </Link>
                 </div>
                 <Link to="/" aria-label={`${settings.store.name}, inicio`} className="absolute left-1/2 flex max-w-[32%] -translate-x-1/2 items-center justify-center">
+                    <span className="home-wordmark hidden" aria-hidden="true">ESTAMAR</span>
                     {settings.store.logoUrl ? (
                         <img src={settings.store.logoUrl} alt={`Logo de ${settings.store.name}`} className="h-[clamp(28px,7vw,42px)] w-auto object-contain" />
                     ) : (
