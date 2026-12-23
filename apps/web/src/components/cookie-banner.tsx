@@ -1,6 +1,15 @@
+import { Link, useLocation } from 'react-router';
 import { useCookieBanner } from '@/hooks/use-cookie-banner';
+import './cookie-banner.css';
+
 export function CookieBanner() {
     const banner = useCookieBanner();
-    if (!banner.isOpen) return null;
-    return <section role="dialog" aria-label="Preferencias de cookies" className="fixed bottom-4 left-4 right-4 z-50 mx-auto max-w-[1100px] rounded-md border border-border bg-background p-5 shadow-xl"><div className="flex flex-col gap-5 lg:flex-row lg:items-center"><div className="flex-1"><h2 className="mb-1 text-sm font-semibold">Tú eliges tus cookies</h2><p className="max-w-xl text-xs leading-relaxed text-muted-foreground">Usamos cookies necesarias para la tienda. Con tu permiso, también medimos visitas y mejoramos tu experiencia.</p></div><div className="flex flex-wrap gap-2"><button className="outline-button !min-h-10 !px-3 !py-2 !text-xs" onClick={banner.rejectOptional}>Rechazar opcionales</button><button className="outline-button !min-h-10 !px-3 !py-2 !text-xs" onClick={banner.isCustomizing ? banner.saveChoices : banner.customize}>{banner.isCustomizing ? 'Guardar preferencias' : 'Personalizar'}</button><button className="primary-button !min-h-10 !px-3 !py-2 !text-xs" onClick={banner.acceptAll}>Aceptar todas</button></div></div>{banner.isCustomizing && <fieldset className="mt-5 grid gap-4 border-t border-border pt-4 sm:grid-cols-3"><legend className="sr-only">Cookies opcionales</legend>{([{ key: 'analytics', title: 'Analítica', text: 'Estadísticas de visitas de nuestra tienda.' }, { key: 'marketing', title: 'Marketing', text: 'Medición de anuncios y publicidad personalizada.' }, { key: 'platformAnalytics', title: 'Analítica de la plataforma', text: 'Hostinger usa Amplitude para mejorar la tienda y el pago sin identificarte directamente.' }] as const).map(item => <label key={item.key} className="flex items-start gap-3 text-xs"><input type="checkbox" className="mt-1 h-4 w-4 accent-primary" checked={banner.choices[item.key]} onChange={event => banner.setChoice(item.key, event.target.checked)} /><span><strong className="block mb-1">{item.title}</strong><span className="text-muted-foreground">{item.text}</span></span></label>)}</fieldset>}</section>;
+    const { pathname } = useLocation();
+    if (!banner.isOpen || pathname === '/admin') return null;
+    return (
+        <aside className="cookie-notice" aria-label="Aviso de cookies">
+            <p>Usamos cookies y almacenamiento local para el funcionamiento de la tienda. <Link to="/aviso-de-privacidad" className="underline">Aviso de privacidad</Link></p>
+            <button type="button" onClick={banner.accept} className="shrink-0 rounded bg-[#151515] px-5 py-2 text-sm font-semibold text-white">Aceptar</button>
+        </aside>
+    );
 }

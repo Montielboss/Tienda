@@ -1,5 +1,7 @@
 import { Link } from 'react-router';
 import { StoreWordmark } from '@/components/store-wordmark';
+import { CATEGORIES } from '@/constants/store';
+import { categorySlug } from '@/lib/seo-shared.mjs';
 import { openCookiePreferences } from '@/lib/cookie-consent';
 import { useStoreSettings } from '@/hooks/use-store-settings';
 import { StoreText, StoreTextCustomBlocks, useOptionalStoreTextEditor } from '@/components/store-text';
@@ -38,6 +40,14 @@ export function SiteFooter() {
                         <StoreTextCustomBlocks section="footer-links" className="mt-3 flex flex-col gap-3 text-sm" />
                     </div>
                 </div>
+                <nav aria-label="Categorías" className="flex flex-wrap gap-x-5 gap-y-2 border-b border-border py-5 text-sm">
+                    {CATEGORIES.map(category => <Link key={category} className="underline" to={'/categorias/' + categorySlug(category)}>{category}</Link>)}
+                </nav>
+                <nav aria-label="Información legal" className="flex flex-wrap gap-x-5 gap-y-2 border-b border-border py-5 text-sm">
+                    <Link className="underline" to="/aviso-de-privacidad">Aviso de privacidad</Link>
+                    <Link className="underline" to="/terminos-y-condiciones">Términos y condiciones</Link>
+                    <Link className="underline" to="/envios-y-devoluciones">Envíos y devoluciones</Link>
+                </nav>
                 <div className="flex flex-col justify-between gap-3 pt-6 text-[11px] text-muted-foreground sm:flex-row">
                     <StoreText id="footer-copyright" fallback={`© 2026 ${settings.store.name}. Todos los derechos reservados.`} as="p" />
                     <div className="grid gap-2 text-right">

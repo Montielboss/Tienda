@@ -1,19 +1,13 @@
+import { absoluteUrl, seoEntries, SITE_URL, type SeoOptions } from './seo-shared.mjs';
+
+export { absoluteUrl };
+export function siteOriginFrom(_matches?: unknown) { return SITE_URL; }
+
 export function seo(
-  _routeArgs: { matches?: unknown; location?: unknown },
-  options: { title: string; description?: string; image?: string; jsonLd?: unknown[] }
+    { location }: { matches?: unknown; location?: unknown },
+    options: SeoOptions,
 ) {
-  return [
-    { title: options.title },
-    ...(options.description ? [{ name: "description", content: options.description }] : []),
-  ];
-}
-
-export function siteOriginFrom(_matches?: unknown): string {
-  return "";
-}
-
-export function absoluteUrl(path: string, origin = ""): string {
-  if (!path) return origin;
-  if (path.startsWith("http")) return path;
-  return `${origin}${path.startsWith("/") ? path : `/${path}`}`;
+    const pathname = typeof location === 'object' && location !== null && 'pathname' in location
+        && typeof location.pathname === 'string' ? location.pathname : '/';
+    return seoEntries({ ...options, path: options.path || pathname });
 }

@@ -10,14 +10,14 @@ import { useStoreSettings } from '@/hooks/use-store-settings';
 import { StoreCombos } from '@/components/store-combos';
 import { useLiveProducts } from '@/hooks/use-live-products';
 
-export function Catalog({ products, unavailable }: { products: ProductListItem[]; unavailable: boolean }) {
+export function Catalog({ products, unavailable, initialCategory }: { products: ProductListItem[]; unavailable: boolean; initialCategory?: string }) {
     const { settings } = useStoreSettings();
     const liveProducts = useLiveProducts(products);
     const [params, setParams] = useSearchParams();
     const visibleProducts = settings.catalog.showOutOfStock
         ? liveProducts
         : liveProducts.filter(product => product.stockAvailable !== 0);
-    const category = params.get('categoria');
+    const category = params.get('categoria') ?? initialCategory ?? null;
     const sort = CATALOG_SORTS.some(option => option.value === params.get('orden')) ? params.get('orden')! : 'seleccion';
     const categories = [...new Set([...CATEGORIES, ...visibleProducts.map(productCategory)])];
     const inCategory = category ? visibleProducts.filter(product => productCategory(product) === category) : visibleProducts;

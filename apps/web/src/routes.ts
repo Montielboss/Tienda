@@ -3,6 +3,10 @@ import { type RouteConfig, index, route } from '@react-router/dev/routes';
 export default [
     index('routes/home.tsx'),
     route('tienda', 'routes/shop.tsx'),
+    route('categorias/:slug', 'routes/category.tsx'),
+    route('aviso-de-privacidad', 'routes/legal.privacy.tsx'),
+    route('terminos-y-condiciones', 'routes/legal.terms.tsx'),
+    route('envios-y-devoluciones', 'routes/legal.shipping.tsx'),
     route('producto/:handle', 'routes/product.$handle.tsx'),
     route('carrito', 'routes/cart.tsx'),
     route('checkout/success', 'routes/checkout.success.tsx'),

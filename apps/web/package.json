@@ -6,6 +6,7 @@
     "scripts": {
         "dev": "react-router dev",
         "build": "react-router build",
+        "postbuild": "node scripts/generate-seo.mjs",
         "start": "PORT=3000 node --env-file-if-exists=.env server.ts",
         "lint": "oxlint -c .oxlintrc.json --threads=1 --format default",
         "typecheck": "react-router typegen && tsc --noEmit --singleThreaded"

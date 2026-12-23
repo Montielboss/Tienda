@@ -83,6 +83,10 @@ export default function App() {
         document.body.classList.toggle('customer-bg', !isAdminRoute);
     }, [isAdminRoute]);
 
+    useEffect(() => {
+        document.querySelectorAll('[data-static-seo]').forEach(element => element.remove());
+    }, []);
+
     return (
         <StoreSettingsProvider>
             <StorePromotionsProvider>

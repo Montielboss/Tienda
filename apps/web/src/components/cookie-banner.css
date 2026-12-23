@@ -1,0 +1,27 @@
+body:has(.cookie-notice) {
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+body:has(.cookie-notice) #root {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+}
+.cookie-notice {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    padding: 10px 16px max(10px, env(safe-area-inset-bottom));
+    background: #fff;
+    color: #151515;
+    border-top: 1px solid #ded9d1;
+    font-size: 13px;
+    line-height: 1.4;
+}
+@media (max-width: 600px) {
+    .cookie-notice { gap: 10px; font-size: 12px; }
+}

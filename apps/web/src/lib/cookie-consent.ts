@@ -1,17 +1,6 @@
-export function openCookiePreferences() {
-  // No-op stub for local development
-}
+export const COOKIE_NOTICE_KEY = 'estamar-cookie-notice-v1';
+export const COOKIE_NOTICE_EVENT = 'estamar:open-cookie-notice';
 
-export function useCookieBanner() {
-  return {
-    isOpen: false,
-    visible: false,
-    showBanner: false,
-    showPreferences: false,
-    acceptAll: () => {},
-    rejectAll: () => {},
-    savePreferences: () => {},
-    openPreferences: () => {},
-    close: () => {},
-  };
+export function openCookiePreferences() {
+    window.dispatchEvent(new Event(COOKIE_NOTICE_EVENT));
 }
