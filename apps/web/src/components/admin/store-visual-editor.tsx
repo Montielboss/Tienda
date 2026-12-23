@@ -2,17 +2,13 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { doc, setDoc } from 'firebase/firestore';
 import { Copy, LoaderCircle, Save, Type, X } from 'lucide-react';
 import { getProducts, EcommerceApiError, type ProductListItem } from '@/api/ecommerce-api';
-import { ComingSoon } from '@/components/home/coming-soon';
-import { ProductCategoryRows } from '@/components/home/product-category-rows';
-import { Hero } from '@/components/home/hero';
-import { ShoppingGuide } from '@/components/home/shopping-guide';
+import { StoreHomeContent } from '@/components/home/store-home-content';
 import { SiteFooter } from '@/components/site-footer';
 import { SiteHeader } from '@/components/site-header';
 import { StoreSettingsPreviewProvider } from '@/hooks/use-store-settings';
 import { db } from '@/lib/firebase';
 import type { StoreSettings, StoreTextBlock, StoreTextFont, StoreTextSize } from '@/lib/store-settings';
 import { StoreTextEditorProvider, type StoreTextDropTarget, type StoreTextEditorContextValue } from '@/components/store-text';
-import { CategoryRail } from '@/components/home/category-rail';
 
 const FONT_OPTIONS: { value: StoreTextFont; label: string }[] = [
     { value: 'archivo', label: 'Archivo' },
@@ -138,13 +134,7 @@ function PublicStorePreview({ products, unavailable }: { products: ProductListIt
             }}
         >
             <SiteHeader />
-            <main>
-                <Hero />
-                <CategoryRail />
-                <ProductCategoryRows products={products} unavailable={unavailable} />
-                <ComingSoon />
-                <ShoppingGuide />
-            </main>
+            <StoreHomeContent products={products} unavailable={unavailable} />
             <SiteFooter />
         </div>
     );

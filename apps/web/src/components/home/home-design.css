@@ -77,45 +77,22 @@
     background: #fff;
 }
 
-.home-page #seleccion > * {
-    grid-column: 1 / -1;
-}
-
-.home-page #seleccion > .space-y-10,
-.home-page #seleccion [aria-label^="Productos de "],
-.home-page #seleccion .product-row-scroll {
-    display: contents;
-}
-
-.home-page #seleccion > div:first-child,
-.home-page #seleccion [aria-label^="Productos de "] > div:first-child {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-}
-
-.home-page #seleccion [aria-label^="Productos de "] > div:first-child:focus-within {
-    position: static;
-    width: auto;
-    height: auto;
-    margin: 0 0 12px;
-    overflow: visible;
-    clip-path: none;
-    white-space: normal;
-}
-
-.home-page #seleccion .product-row-scroll > div {
-    width: auto;
+.home-page #seleccion .home-product-item {
     min-width: 0;
 }
 
-.home-page #seleccion [aria-label^="Productos de "] > button {
+.home-page #seleccion .home-catalog-extras,
+.home-page #seleccion .home-catalog-message {
+    grid-column: 1 / -1;
+}
+
+.home-page #seleccion .home-catalog-extras:empty {
     display: none;
+}
+
+.home-page #seleccion .home-catalog-message {
+    padding: 24px 0;
+    color: var(--muted-foreground);
 }
 
 .home-page .product-card,
