@@ -168,3 +168,33 @@
         object-fit: contain;
     }
 }
+
+.home-page .home-products-title {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    background: #f1eee9;
+}
+
+.home-page .home-products-title::before,
+.home-page .home-products-title::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+}
+
+.home-page .home-products-title::before {
+    z-index: -2;
+    inset: -40px 0 0;
+    background-image: var(--home-cover-image);
+    background-size: 100% auto;
+    background-position: center bottom;
+    background-repeat: no-repeat;
+    filter: blur(32px);
+}
+
+.home-page .home-products-title::after {
+    z-index: -1;
+    inset: 0;
+    background: linear-gradient(to bottom, rgba(255, 255, 255, .38), rgba(255, 255, 255, .46) 58%, #fff);
+}

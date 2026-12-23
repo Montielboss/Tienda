@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { Link } from 'react-router';
 import { ArrowUpRight } from 'lucide-react';
 import { HERO_IMAGE, HERO_SRCSET } from '@/constants/store';
@@ -41,7 +42,10 @@ export function Hero() {
                     <p className="home-hero-kicker eyebrow mb-3 text-neutral-500">
                         LA SELECCIÓN {settings.store.name.toLocaleUpperCase()}
                     </p>
-                    <h1 className="home-products-title text-4xl font-black leading-none tracking-tight text-[#151515] md:text-6xl">
+                    <h1
+                        className="home-products-title text-4xl font-black leading-none tracking-tight text-[#151515] md:text-6xl"
+                        style={{ '--home-cover-image': `url(${JSON.stringify(cover)})` } as CSSProperties}
+                    >
                         Productos
                     </h1>
                     <div className="home-hero-actions mt-8 flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-3">
