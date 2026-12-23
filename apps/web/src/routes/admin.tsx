@@ -5,6 +5,7 @@ import { ArrowLeft, BadgeCheck, Bell, Check, ChevronDown, Copy, Eye, EyeOff, Hom
 import { auth, db } from '@/lib/firebase';
 import { uploadImageToCloudinary, uploadFileToCloudinary, checkVideoDuration } from '@/lib/cloudinary';
 import { CATEGORIES } from '@/constants/store';
+import { StoreWordmark } from '@/components/store-wordmark';
 import { StoreSettingsPanel } from '@/components/admin/store-settings';
 import { StoreVisualEditor } from '@/components/admin/store-visual-editor';
 import { useStoreSettings } from '@/hooks/use-store-settings';
@@ -37,7 +38,7 @@ type GalleryItem = {
 
 type AdminTab = 'inicio' | 'productos' | 'tienda' | 'ventas' | 'ajustes';
 type ProductSection = 'productos' | 'combos' | 'ofertas';
-type SettingsSection = 'principal' | 'imagen' | 'apariencia' | 'cuenta';
+type SettingsSection = 'principal' | 'imagen' | 'cuenta';
 type StoreOrderProduct = {
     productId: string;
     name: string;
@@ -241,7 +242,7 @@ function uniqueCategoryNames(values: unknown[]): string[] {
 }
 
 export default function AdminProducts() {
-    const { settings, paletteLoading } = useStoreSettings();
+    const { settings, settingsLoading } = useStoreSettings();
     const [user, setUser] = useState<User | null>(null);
     const [authReady, setAuthReady] = useState(false);
     const [authError, setAuthError] = useState('');
@@ -818,7 +819,7 @@ export default function AdminProducts() {
                     <section className="mx-auto mt-12 max-w-md rounded-2xl border border-border bg-background p-6 shadow-sm sm:p-8">
                         <p className="eyebrow mb-3 text-primary">ADMINISTRACIÓN</p>
                         <h1 className="mb-3 text-2xl font-bold">Inicia sesión</h1>
-                        <p className="mb-6 text-sm leading-6 text-muted-foreground">Usa la cuenta Google autorizada para administrar Impulso Market.</p>
+                        <p className="mb-6 text-sm leading-6 text-muted-foreground">Usa la cuenta Google autorizada para administrar ESTAMAR.</p>
                         <button type="button" className="primary-button w-full" onClick={signIn}><LogIn size={18} /> Entrar con Google</button>
                     </section>
                 ) : !isAdmin ? (
@@ -831,13 +832,9 @@ export default function AdminProducts() {
                     <>
                         <header className="mb-6 flex items-start justify-between gap-3">
                             <div className="flex min-w-0 items-center gap-3">
-                                {settings.store.logoUrl ? (
-                                    <img src={settings.store.logoUrl} alt={`Logo de ${settings.store.name}`} className="h-12 w-12 shrink-0 rounded-xl border border-border object-cover" />
-                                ) : (
-                                    <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary text-lg font-bold text-primary-foreground">{settings.store.name.charAt(0).toLocaleUpperCase()}</span>
-                                )}
+                                <div className="shrink-0"><StoreWordmark /></div>
                                 <div className="min-w-0">
-                                    <p className="eyebrow mb-1 truncate text-muted-foreground">{settings.store.name.toLocaleUpperCase()}</p>
+                                    <p className="eyebrow mb-1 truncate text-muted-foreground">ESTAMAR</p>
                                     <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Hola, {adminName}</h1>
                                 </div>
                             </div>
@@ -860,7 +857,6 @@ export default function AdminProducts() {
                                     {settingsMenuOpen && <div className="absolute right-0 top-12 z-50 w-56 rounded-xl border border-border bg-background p-1.5 shadow-xl" role="menu">
                                         {([
                                             ['imagen', 'Imagen de la tienda'],
-                                            ['apariencia', 'Apariencia'],
                                             ['cuenta', 'Cuenta'],
                                         ] as const).map(([id, label]) => <button key={id} type="button" role="menuitemradio" aria-checked={settingsSection === id} onClick={() => { setSettingsSection(id); setSettingsMenuOpen(false); }} className="flex min-h-11 w-full items-center justify-between rounded-lg px-3 text-left text-sm hover:bg-muted">{label}{settingsSection === id && <Check size={16} className="text-primary" />}</button>)}
                                     </div>}
@@ -1189,7 +1185,7 @@ export default function AdminProducts() {
 
                         {activeTab === 'ajustes' && (
                             <section className="grid gap-4">
-                                <h2 className="text-xl font-bold">{settingsSection === 'principal' ? 'Ajustes' : `Ajustes / ${settingsSection === 'imagen' ? 'Imagen de la tienda' : settingsSection === 'apariencia' ? 'Apariencia' : 'Cuenta'}`}</h2>
+                                <h2 className="text-xl font-bold">{settingsSection === 'principal' ? 'Ajustes' : `Ajustes / ${settingsSection === 'imagen' ? 'Imagen de la tienda' : 'Cuenta'}`}</h2>
                                 {settingsSection === 'principal' && <div className="grid gap-4">
                                     <StoreSettingsPanel userEmail={user.email ?? ''} onSignOut={() => signOut(auth)} section="principal" onReturn={() => setSettingsSection('principal')} />
                                 </div>}
@@ -1204,7 +1200,7 @@ export default function AdminProducts() {
 
                         {activeTab === 'tienda' && (
                             <section aria-label="Editor visual de la tienda">
-                                {paletteLoading ? (
+                                {settingsLoading ? (
                                     <p role="status" className="rounded-xl border border-border bg-background p-5 text-sm text-muted-foreground">Cargando la tienda…</p>
                                 ) : (
                                     <StoreVisualEditor settings={settings} onDirtyChange={setStoreEditorDirty} />

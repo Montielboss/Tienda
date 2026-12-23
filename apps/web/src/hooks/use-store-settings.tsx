@@ -1,20 +1,11 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { doc, getDoc, onSnapshot } from 'firebase/firestore';
+import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
-import {
-    applyColorPalette,
-    DEFAULT_COLOR_PALETTE,
-    normalizeColorPalette,
-} from '@/lib/color-palette';
-import {
-    DEFAULT_STORE_SETTINGS,
-    normalizeStoreSettings,
-    type StoreSettings,
-} from '@/lib/store-settings';
+import { DEFAULT_STORE_SETTINGS, normalizeStoreSettings, type StoreSettings } from '@/lib/store-settings';
 
 type StoreSettingsContextValue = {
     settings: StoreSettings;
-    paletteLoading: boolean;
+    settingsLoading: boolean;
     error: string;
 };
 
@@ -22,78 +13,29 @@ const StoreSettingsContext = createContext<StoreSettingsContextValue | null>(nul
 
 export function StoreSettingsProvider({ children }: { children: ReactNode }) {
     const [settings, setSettings] = useState(DEFAULT_STORE_SETTINGS);
-    const [paletteLoading, setPaletteLoading] = useState(true);
+    const [settingsLoading, setSettingsLoading] = useState(true);
     const [error, setError] = useState('');
 
-    useEffect(() => {
-        let isActive = true;
-        let hasStoreConfig = false;
-        let hasStoreConfigSnapshot = false;
-        let hasLegacyPalette = false;
-        let legacyPaletteError = '';
-        let legacyPalette = DEFAULT_COLOR_PALETTE;
+    useEffect(() => onSnapshot(
+        doc(db, 'settings', 'store-config'),
+        snapshot => {
+            setSettings(normalizeStoreSettings(snapshot.exists() ? snapshot.data() : undefined));
+            setError('');
+            setSettingsLoading(false);
+        },
+        loadError => {
+            console.error('No se pudo sincronizar la configuración de la tienda:', loadError);
+            setError(loadError instanceof Error ? loadError.message : 'No se pudo cargar la configuración de la tienda.');
+            setSettingsLoading(false);
+        },
+    ), []);
 
-        const updateLoadingState = () => {
-            if (isActive && hasStoreConfigSnapshot && hasLegacyPalette) setPaletteLoading(false);
-        };
-
-        getDoc(doc(db, 'settings', 'theme'))
-            .then(snapshot => {
-                if (!isActive) return;
-                if (snapshot.exists()) {
-                    legacyPalette = normalizeColorPalette(snapshot.data().colors);
-                }
-                hasLegacyPalette = true;
-                if (!hasStoreConfig) {
-                    setSettings(normalizeStoreSettings(undefined, legacyPalette));
-                    applyColorPalette(legacyPalette);
-                }
-                updateLoadingState();
-            })
-            .catch(loadError => {
-                if (!isActive) return;
-                hasLegacyPalette = true;
-                const message = loadError instanceof Error ? loadError.message : 'No se pudo cargar la paleta anterior.';
-                legacyPaletteError = message;
-                console.error('No se pudo leer la paleta anterior de Firebase:', loadError);
-                setError(message);
-                updateLoadingState();
-            });
-
-        const unsubscribe = onSnapshot(
-            doc(db, 'settings', 'store-config'),
-            snapshot => {
-                if (!isActive) return;
-                hasStoreConfigSnapshot = true;
-                hasStoreConfig = snapshot.exists();
-                const currentSettings = normalizeStoreSettings(snapshot.exists() ? snapshot.data() : undefined, legacyPalette);
-                setSettings(currentSettings);
-                applyColorPalette(currentSettings.appearance.colors);
-                setError(hasStoreConfig ? '' : legacyPaletteError);
-                updateLoadingState();
-            },
-            loadError => {
-                if (!isActive) return;
-                const message = loadError instanceof Error ? loadError.message : 'No se pudo cargar la configuración de la tienda.';
-                console.error('No se pudo sincronizar la configuración de la tienda:', loadError);
-                setError(message);
-                setPaletteLoading(false);
-            },
-        );
-
-        return () => {
-            isActive = false;
-            unsubscribe();
-        };
-    }, []);
-
-    const value = useMemo(() => ({ settings, paletteLoading, error }), [settings, paletteLoading, error]);
-
+    const value = useMemo(() => ({ settings, settingsLoading, error }), [settings, settingsLoading, error]);
     return <StoreSettingsContext.Provider value={value}>{children}</StoreSettingsContext.Provider>;
 }
 
 export function StoreSettingsPreviewProvider({ settings, children }: { settings: StoreSettings; children: ReactNode }) {
-    const value = useMemo(() => ({ settings, paletteLoading: false, error: '' }), [settings]);
+    const value = useMemo(() => ({ settings, settingsLoading: false, error: '' }), [settings]);
     return <StoreSettingsContext.Provider value={value}>{children}</StoreSettingsContext.Provider>;
 }
 

@@ -64,20 +64,17 @@ function editableState(settings: StoreSettings) {
 
 function StoreEditorToolbar({
     block,
-    settings,
     updateBlock,
     createBlock,
     duplicateBlock,
     deleteBlock,
 }: {
     block: StoreTextBlock;
-    settings: StoreSettings;
     updateBlock: (id: string, patch: Partial<StoreTextBlock>) => void;
     createBlock: (id: string) => void;
     duplicateBlock: (id: string) => void;
     deleteBlock: (id: string) => void;
 }) {
-    const colors = [...new Set([...Object.values(settings.appearance.colors), '#FFFFFF', '#000000'])];
     return (
         <div className="fixed inset-x-2 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-[55] mx-auto grid max-w-3xl gap-2 rounded-2xl border border-border bg-background/95 p-2 shadow-xl backdrop-blur">
             <div className="flex flex-wrap items-center justify-center gap-1.5">
@@ -90,22 +87,6 @@ function StoreEditorToolbar({
                         {FONT_OPTIONS.map(font => <option key={font.value} value={font.value}>{font.label}</option>)}
                     </select>
                 </label>
-                <div className="flex h-9 items-center gap-1 rounded-lg border border-border px-1.5" role="group" aria-label="Color del texto">
-                    <span className="px-1 text-[11px]">Color</span>
-                    {colors.map(color => (
-                        <button
-                            key={color}
-                            type="button"
-                            data-store-editor-control="true"
-                            aria-label={`Color ${color}`}
-                            aria-pressed={block.color.toLowerCase() === color.toLowerCase()}
-                            title={color}
-                            className={`h-5 w-5 rounded-full border ${block.color.toLowerCase() === color.toLowerCase() ? 'outline outline-2 outline-primary' : 'border-border'}`}
-                            style={{ backgroundColor: color }}
-                            onClick={() => updateBlock(block.id, { color })}
-                        />
-                    ))}
-                </div>
                 <label className="flex h-9 items-center gap-1 rounded-lg border border-border px-2 text-[11px]">
                     Tamaño
                     <select aria-label="Tamaño" value={block.size} onChange={event => updateBlock(block.id, { size: event.target.value as StoreTextSize })} className="bg-transparent text-xs">
@@ -469,7 +450,7 @@ export function StoreVisualEditor({ settings: savedSettings, onDirtyChange }: St
                     </div>
 
                     <PublicStorePreview products={products} unavailable={productsUnavailable} />
-                    {selectedBlock && <StoreEditorToolbar block={selectedBlock} settings={draft} updateBlock={updateBlock} createBlock={createBlockBelow} duplicateBlock={duplicateBlock} deleteBlock={deleteBlock} />}
+                    {selectedBlock && <StoreEditorToolbar block={selectedBlock} updateBlock={updateBlock} createBlock={createBlockBelow} duplicateBlock={duplicateBlock} deleteBlock={deleteBlock} />}
                 </div>
             </StoreTextEditorProvider>
         </StoreSettingsPreviewProvider>

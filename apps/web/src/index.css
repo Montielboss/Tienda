@@ -4,11 +4,11 @@
 
 @layer base {
     :root{
-        --color-1: #EAF2F8;
-        --color-2: #C9DCE8;
-        --color-3: #8AA9C4;
-        --color-4: #3E5C76;
-        --color-5: #1D2D44;
+        --color-1: #FFFFFF;
+        --color-2: #E9E5DB;
+        --color-3: #D8D2C5;
+        --color-4: #6E6A61;
+        --color-5: #151515;
         --background: var(--color-1);
         --foreground: var(--color-5);
         --card: var(--color-1);
@@ -52,9 +52,17 @@
     body {
         margin: 0;
         font-family: 'Archivo', sans-serif;
-        background: var(--background);
+        background-color: var(--background);
         color: var(--foreground);
         overflow-x: clip;
+    }
+
+    body.customer-bg {
+        background-image:
+            radial-gradient(60rem 38rem at 8% -12%, #F1ECE1 0%, rgba(241,236,225,0) 62%),
+            radial-gradient(52rem 34rem at 96% -6%, #EAE5DA 0%, rgba(234,229,218,0) 58%),
+            radial-gradient(48rem 30rem at 50% 118%, #EFEBE2 0%, rgba(239,235,226,0) 60%);
+        background-attachment: fixed;
     }
 
     button,
@@ -136,7 +144,8 @@
         justify-content: center;
         gap: 12px;
         padding: 13px 19px;
-        border: 1px solid var(--border);
+        background: #ffffff;
+        border: 1px solid #151515;
         border-radius: 8px;
         min-height: 46px;
         font-size: 13px;
@@ -184,11 +193,11 @@
     }
 
     .product-image {
-        aspect-ratio: 1 / 1.05;
+        aspect-ratio: 1 / 1;
         background: var(--image-surface);
         overflow: hidden;
-        border-radius: 10px;
-        border: 1px solid color-mix(in srgb, var(--border) 45%, transparent);
+        border-radius: 0;
+        border: 0;
     }
 
     .product-add-button {
@@ -201,8 +210,8 @@
         padding: 10px 8px;
         border: 1px solid color-mix(in srgb, var(--primary) 25%, transparent);
         border-radius: 8px;
-        background: color-mix(in srgb, var(--primary) 7%, transparent);
-        color: var(--primary);
+        background: var(--brand-primary);
+        color: var(--primary-foreground);
         font-size: 12px;
         font-weight: 600;
         transition: background .2s ease-out, color .2s ease-out, transform .2s ease-out;
@@ -245,7 +254,7 @@
     }
 
     .hero-media {
-        border-bottom: 6px solid var(--brand-accent);
+        border-bottom: none;
     }
 
     .site-footer {

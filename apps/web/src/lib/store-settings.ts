@@ -1,21 +1,4 @@
 import { STORE_NAME } from '@/constants/store';
-import {
-    COLOR_PALETTE_FIELDS,
-    DEFAULT_COLOR_PALETTE,
-    STORE_PALETTES,
-    isValidPaletteColor,
-    normalizeColorPalette,
-    type BuiltInStorePaletteId,
-    type ColorPalette,
-    type StorePaletteId,
-} from '@/lib/color-palette';
-
-export type CustomStorePalette = {
-    id: `custom:${string}`;
-    name: string;
-    colors: ColorPalette;
-};
-
 export type StoreTextSection =
     | 'header'
     | 'header-banner'
@@ -76,11 +59,7 @@ export type StoreSettings = {
         transferDetails: string;
         card: false;
     };
-    appearance: {
-        paletteId: StorePaletteId;
-        colors: ColorPalette;
-        customPalettes: CustomStorePalette[];
-    };
+
 };
 
 const DEFAULT_TEXT_COLOR = 'var(--foreground)';
@@ -250,11 +229,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
         transferDetails: '',
         card: false,
     },
-    appearance: {
-        paletteId: 'custom',
-        colors: DEFAULT_COLOR_PALETTE,
-        customPalettes: [],
-    },
+
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -311,11 +286,8 @@ function isStoreTextSize(value: unknown): value is StoreTextSize {
     return value === 'small' || value === 'medium' || value === 'large';
 }
 
-function isSafeTextColor(value: unknown): value is string {
-    if (typeof value !== 'string' || value.length > 64) return false;
-    return /^#[\da-f]{3,8}$/i.test(value)
-        || /^[a-z]{3,24}$/i.test(value)
-        || /^var\(--[a-z\d-]+\)$/i.test(value);
+function updateLegacyBrand(value: string): string {
+    return value.replace(/impulso[ -]market/gi, STORE_NAME);
 }
 
 function normalizeContentBlocks(value: unknown, store: StoreSettings['store']): StoreTextBlock[] {
@@ -329,9 +301,9 @@ function normalizeContentBlocks(value: unknown, store: StoreSettings['store']): 
         const order = Number(candidate.order);
         return {
             ...fallback,
-            text: candidate.text,
+            text: updateLegacyBrand(candidate.text),
             font: isStoreTextFont(candidate.font) ? candidate.font : fallback.font,
-            color: isSafeTextColor(candidate.color) ? candidate.color : fallback.color,
+            color: fallback.color,
             size: isStoreTextSize(candidate.size) ? candidate.size : fallback.size,
             bold: candidate.bold === true,
             order: Number.isSafeInteger(order) && order >= 0 ? order : fallback.order,
@@ -353,9 +325,9 @@ function normalizeContentBlocks(value: unknown, store: StoreSettings['store']): 
         seenCustomIds.add(candidate.id);
         return [{
             id: candidate.id,
-            text: candidate.text,
+            text: updateLegacyBrand(candidate.text),
             font: isStoreTextFont(candidate.font) ? candidate.font : 'archivo' as const,
-            color: isSafeTextColor(candidate.color) ? candidate.color : DEFAULT_TEXT_COLOR,
+            color: DEFAULT_TEXT_COLOR,
             size: isStoreTextSize(candidate.size) ? candidate.size : 'medium' as const,
             bold: candidate.bold === true,
             order: Number.isSafeInteger(candidate.order) && Number(candidate.order) >= 0 ? Number(candidate.order) : 0,
@@ -380,69 +352,17 @@ function normalizeContentBlocks(value: unknown, store: StoreSettings['store']): 
     return blocks.sort((a, b) => sectionOrder.indexOf(a.section) - sectionOrder.indexOf(b.section) || a.order - b.order);
 }
 
-function isColorPalette(value: unknown): value is ColorPalette {
-    if (!isRecord(value)) return false;
-    return COLOR_PALETTE_FIELDS.every(field => {
-        const color = value[field.key];
-        return typeof color === 'string' && isValidPaletteColor(color);
-    });
-}
-
-function normalizeCustomPalettes(value: unknown): CustomStorePalette[] {
-    if (!Array.isArray(value)) return [];
-
-    const seenIds = new Set<string>();
-    const palettes: CustomStorePalette[] = [];
-    for (const candidate of value) {
-        if (!isRecord(candidate)) continue;
-        const id = candidate.id;
-        const name = text(candidate.name, '');
-        if (
-            typeof id !== 'string'
-            || !/^custom:[\w-]{1,100}$/.test(id)
-            || seenIds.has(id)
-            || !name
-            || name.length > 40
-            || !isColorPalette(candidate.colors)
-        ) continue;
-
-        seenIds.add(id);
-        palettes.push({
-            id: id as `custom:${string}`,
-            name,
-            colors: normalizeColorPalette(candidate.colors),
-        });
-    }
-    return palettes;
-}
-
-function isStorePaletteId(value: unknown, customPalettes: CustomStorePalette[]): value is StorePaletteId {
-    return value === 'custom'
-        || (typeof value === 'string' && (
-            Object.hasOwn(STORE_PALETTES, value)
-            || customPalettes.some(palette => palette.id === value)
-        ));
-}
-
-export function normalizeStoreSettings(value: unknown, legacyPalette = DEFAULT_COLOR_PALETTE): StoreSettings {
+export function normalizeStoreSettings(value: unknown): StoreSettings {
     const root = isRecord(value) ? value : {};
     const store = isRecord(root.store) ? root.store : {};
     const catalog = isRecord(root.catalog) ? root.catalog : {};
     const orders = isRecord(root.orders) ? root.orders : {};
     const payments = isRecord(root.payments) ? root.payments : {};
-    const appearance = isRecord(root.appearance) ? root.appearance : {};
-    const customPalettes = normalizeCustomPalettes(appearance.customPalettes);
-    const paletteId = isStorePaletteId(appearance.paletteId, customPalettes) ? appearance.paletteId : 'custom';
-    const selectedCustomPalette = customPalettes.find(palette => palette.id === paletteId);
-    const colors = paletteId !== 'custom' && Object.hasOwn(STORE_PALETTES, paletteId)
-        ? STORE_PALETTES[paletteId as BuiltInStorePaletteId].colors
-        : selectedCustomPalette?.colors ?? normalizeColorPalette(appearance.colors ?? legacyPalette);
-
     const normalizedStore = {
-        name: text(store.name, DEFAULT_STORE_SETTINGS.store.name) || DEFAULT_STORE_SETTINGS.store.name,
+        name: updateLegacyBrand(text(store.name, DEFAULT_STORE_SETTINGS.store.name) || DEFAULT_STORE_SETTINGS.store.name),
         logoUrl: safeImageUrl(store.logoUrl, ''),
         coverUrl: safeImageUrl(store.coverUrl, ''),
-        description: text(store.description, DEFAULT_STORE_SETTINGS.store.description) || DEFAULT_STORE_SETTINGS.store.description,
+        description: updateLegacyBrand(text(store.description, DEFAULT_STORE_SETTINGS.store.description) || DEFAULT_STORE_SETTINGS.store.description),
     };
     const normalizedSettings: StoreSettings = {
         store: normalizedStore,
@@ -461,7 +381,6 @@ export function normalizeStoreSettings(value: unknown, legacyPalette = DEFAULT_C
             transferDetails: text(payments.transferDetails, ''),
             card: false,
         },
-        appearance: { paletteId, colors, customPalettes },
     };
     normalizedSettings.contentBlocks = normalizeContentBlocks(root.contentBlocks, normalizedStore);
     return normalizedSettings;

@@ -156,3 +156,15 @@
         gap: 32px 20px;
     }
 }
+
+@media (max-width: 767px) {
+    .home-page .home-hero-photo {
+        aspect-ratio: auto;
+        max-height: none;
+    }
+
+    .home-page .home-hero-photo img {
+        height: auto;
+        object-fit: contain;
+    }
+}
