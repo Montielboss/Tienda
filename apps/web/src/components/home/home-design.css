@@ -139,21 +139,6 @@
     display: none;
 }
 
-header:has(+ .home-page) a[aria-label$=", inicio"] > :not(.home-wordmark) {
-    display: none;
-}
-
-header:has(+ .home-page) .home-wordmark {
-    display: inline;
-    color: #151515;
-    font-family: Archivo, sans-serif;
-    font-size: clamp(20px, 4.7vw, 30px);
-    font-weight: 900;
-    letter-spacing: -.075em;
-    line-height: 1;
-    white-space: nowrap;
-}
-
 .home-page .home-hero-actions {
     order: 3;
     margin: 0;

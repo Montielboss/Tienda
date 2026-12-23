@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { ArrowUpRight } from 'lucide-react';
+import { StoreWordmark } from '@/components/store-wordmark';
 import { openCookiePreferences } from '@/lib/cookie-consent';
 import { useStoreSettings } from '@/hooks/use-store-settings';
 import { StoreText, StoreTextCustomBlocks, useOptionalStoreTextEditor } from '@/components/store-text';
@@ -7,7 +7,7 @@ import { StoreText, StoreTextCustomBlocks, useOptionalStoreTextEditor } from '@/
 export function SiteFooter() {
     const { settings } = useStoreSettings();
     const editor = useOptionalStoreTextEditor();
-    const brand = <><StoreText id="store-name" fallback={settings.store.name} as="span" className="text-2xl font-extrabold tracking-tight" /></>;
+    const brand = <StoreWordmark />;
     const footerBlocks = settings.contentBlocks
         .filter(block => block.section === 'footer' && block.id !== 'footer-copyright')
         .sort((a, b) => a.order - b.order);
@@ -19,12 +19,10 @@ export function SiteFooter() {
                     <div>
                         {editor ? (
                             <div className="flex items-center gap-2 text-2xl">
-                                {settings.store.logoUrl ? <img src={settings.store.logoUrl} alt="" className="h-9 max-w-24 object-contain" /> : <ArrowUpRight size={30} />}
                                 {brand}
                             </div>
                         ) : (
                             <Link to="/" className="flex items-center gap-2 text-2xl">
-                                {settings.store.logoUrl ? <img src={settings.store.logoUrl} alt="" className="h-9 max-w-24 object-contain" /> : <ArrowUpRight size={30} />}
                                 {brand}
                             </Link>
                         )}
