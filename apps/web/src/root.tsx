@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import {
     data,
     isRouteErrorResponse,
@@ -77,6 +78,10 @@ export function HydrateFallback() {
 export default function App() {
     const { pathname } = useLocation();
     const isAdminRoute = pathname === '/admin';
+
+    useEffect(() => {
+        document.body.classList.toggle('customer-bg', !isAdminRoute);
+    }, [isAdminRoute]);
 
     return (
         <StoreSettingsProvider>
