@@ -1,25 +1,68 @@
-import { Link, NavLink, useNavigation } from 'react-router';
-import { ArrowUpRight, Menu, Search, ShoppingBag, X } from 'lucide-react';
+import { useState } from 'react';
+import { Link, useNavigation } from 'react-router';
+import { Search, ShoppingBag, UserRound } from 'lucide-react';
 import { useCart } from '@/hooks/use-ecommerce-cart';
-import { useDisclosure } from '@/hooks/use-disclosure';
 import { useStoreSettings } from '@/hooks/use-store-settings';
-import { StoreText, StoreTextCustomBlocks, useOptionalStoreTextEditor } from '@/components/store-text';
+import { StoreText, StoreTextCustomBlocks } from '@/components/store-text';
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+
 export function SiteHeader() {
     const cart = useCart();
     const { settings } = useStoreSettings();
-    const editor = useOptionalStoreTextEditor();
-    const menu = useDisclosure({ closeOnNavigate: true });
     const navigation = useNavigation();
-    const headerBlocks = settings.contentBlocks.filter(block => block.section === 'header').sort((a, b) => a.order - b.order);
-    const brand = <>{settings.store.logoUrl ? <img src={settings.store.logoUrl} alt="" className="h-10 max-w-24 object-contain" /> : <span className="flex h-9 w-9 items-center justify-center rounded-sm bg-primary text-primary-foreground"><ArrowUpRight size={26} /></span>}<div className="flex min-w-0 items-center gap-1">{headerBlocks.map(block => <StoreText key={block.id} id={block.id} fallback={block.id === 'store-name' ? settings.store.name : block.text} as="span" className={block.id === 'store-name' ? 'max-w-40 truncate text-base font-extrabold tracking-tight sm:text-lg' : 'text-xs'} />)}</div></>;
-    return <header className="sticky top-0 z-30 bg-background/95 backdrop-blur-md">
-        <div className="bg-primary py-2 text-center text-[10px] tracking-[.12em] text-primary-foreground"><StoreText id="header-banner" fallback="TU RUTINA. TU ESTILO. TU SIGUIENTE IMPULSO." as="span" /><StoreTextCustomBlocks section="header-banner" /></div>
-        <div className="site-width flex h-[83px] items-center justify-between gap-6 border-b border-border/70">
-            {editor ? <div className="flex items-center gap-2.5" aria-label={settings.store.name}>{brand}</div> : <Link to="/" className="flex items-center gap-2.5" aria-label={`${settings.store.name}, inicio`}>{brand}</Link>}
-            <nav aria-label="Navegación principal" className="hidden items-center gap-8 text-[12px] md:flex"><NavLink to="/" end className={({ isActive }) => isActive ? 'text-primary' : ''}><StoreText id="nav-home" fallback="Inicio" /></NavLink><NavLink to="/tienda"><StoreText id="nav-shop" fallback="Explorar tienda" /></NavLink><Link to="/tienda?categoria=Proteínas"><StoreText id="nav-proteins" fallback="Proteínas" /></Link><Link to="/#proximamente"><StoreText id="nav-coming-soon" fallback="Próximamente" /><span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-primary" /></Link><StoreTextCustomBlocks section="header-nav" className="flex items-center gap-8" /></nav>
-            <div className="flex items-center gap-4"><Link to="/tienda?buscar=1" aria-label="Buscar productos" className="flex min-h-11 min-w-8 items-center justify-center"><Search size={19} /></Link><Link to="/carrito" className="flex min-h-11 items-center gap-2 text-xs" aria-label={`Carrito, ${cart.isLoading ? 'cargando' : cart.itemCount + ' productos'}`}><ShoppingBag size={19} /><span className="hidden lg:inline"><StoreText id="nav-cart-label" fallback="Mi carrito" /></span><span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-secondary text-xs font-bold text-secondary-foreground">{cart.isLoading ? '—' : cart.itemCount}</span></Link><button className="flex h-11 w-8 items-center justify-center md:hidden" {...menu.triggerProps} data-store-editor-control={editor ? 'true' : undefined} aria-label={menu.isOpen ? 'Cerrar menú' : 'Abrir menú'}>{menu.isOpen ? <X size={22} /> : <Menu size={22} />}</button></div>
-        </div>
-        {menu.isOpen && <nav {...menu.panelProps} aria-label="Menú móvil" className="site-width flex flex-col gap-1 py-4 text-sm md:hidden"><Link className="py-3" to="/" onClick={editor ? undefined : menu.close}><StoreText id="nav-home" fallback="Inicio" /></Link><Link className="py-3" to="/tienda" onClick={editor ? undefined : menu.close}><StoreText id="nav-shop" fallback="Explorar tienda" /></Link><Link className="py-3" to="/tienda?categoria=Proteínas" onClick={editor ? undefined : menu.close}><StoreText id="nav-proteins" fallback="Proteínas" /></Link><Link className="py-3" to="/#proximamente" onClick={editor ? undefined : menu.close}><StoreText id="nav-coming-soon" fallback="Próximamente" /></Link><StoreTextCustomBlocks section="header-nav" className="flex flex-col gap-1" /></nav>}
-        {navigation.state !== 'idle' && <div className="absolute bottom-0 h-0.5 w-full animate-pulse bg-primary" role="status" aria-label="Cargando página" />}
-    </header>;
+    const [menuOpen, setMenuOpen] = useState(false);
+
+    return (
+        <header className="sticky top-0 z-30 bg-white text-black rounded-t-[28px]">
+            <div className="relative mx-auto flex h-16 max-w-[1440px] items-center justify-between px-4 sm:h-[72px] sm:px-8 lg:px-12">
+                <div className="flex items-center gap-2 sm:gap-4">
+                    <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+                        <SheetTrigger asChild>
+                            <button type="button" aria-label="Abrir menú" className="flex h-11 w-10 items-center justify-center rounded-sm hover:bg-black/5 focus-visible:outline-black">
+                                <span aria-hidden="true" className="flex w-[22px] flex-col gap-[6px]">
+                                    <span className="h-[2px] w-full bg-current" />
+                                    <span className="h-[2px] w-full bg-current" />
+                                </span>
+                            </button>
+                        </SheetTrigger>
+                        <SheetContent side="left" className="w-[min(86vw,360px)] bg-white p-6 text-black shadow-xl">
+                            <SheetTitle className="mb-8 text-left text-xl font-black tracking-tight text-black">{settings.store.name}</SheetTitle>
+                            <nav aria-label="Menú principal" className="flex flex-col text-[15px]">
+                                {[
+                                    { to: '/', label: 'Inicio' },
+                                    { to: '/tienda', label: 'Productos' },
+                                    { to: '/tienda?categoria=Proteínas', label: 'Proteínas' },
+                                    { to: '/#proximamente', label: 'Próximamente' },
+                                    { to: '/informacion', label: 'Información' },
+                                ].map(item => (
+                                    <Link key={item.to} to={item.to} onClick={() => setMenuOpen(false)} className="border-b border-black/10 py-4 font-medium hover:text-black/60">{item.label}</Link>
+                                ))}
+                                <StoreTextCustomBlocks section="header-nav" className="flex flex-col gap-3 pt-4" />
+                            </nav>
+                        </SheetContent>
+                    </Sheet>
+                    <Link to="/tienda?buscar=1" aria-label="Buscar productos" className="flex h-11 w-10 items-center justify-center rounded-sm hover:bg-black/5">
+                        <Search size={24} strokeWidth={1.75} />
+                    </Link>
+                </div>
+                <Link to="/" aria-label={`${settings.store.name}, inicio`} className="absolute left-1/2 flex max-w-[32%] -translate-x-1/2 items-center justify-center">
+                    {settings.store.logoUrl ? (
+                        <img src={settings.store.logoUrl} alt={`Logo de ${settings.store.name}`} className="h-[clamp(28px,7vw,42px)] w-auto object-contain" />
+                    ) : (
+                        <span className="whitespace-nowrap text-[clamp(19px,4.7vw,30px)] font-bold leading-none tracking-tight text-black"><StoreText id="store-name" fallback={settings.store.name} /></span>
+                    )}
+                </Link>
+                <div className="flex items-center gap-2 sm:gap-4">
+                    <Link to="/admin" aria-label="Administración" className="flex h-11 w-10 items-center justify-center rounded-sm hover:bg-black/5">
+                        <UserRound size={24} strokeWidth={1.75} />
+                    </Link>
+                    <Link to="/carrito" aria-label={`Carrito, ${cart.isLoading ? 'cargando' : cart.itemCount + ' productos'}`} className="relative flex h-11 w-10 items-center justify-center rounded-sm hover:bg-black/5">
+                        <ShoppingBag size={24} strokeWidth={1.75} />
+                        {!cart.isLoading && cart.itemCount > 0 && <span className="absolute right-0 top-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-black px-1 text-[10px] font-bold text-white">{cart.itemCount}</span>}
+                    </Link>
+                </div>
+                {navigation.state !== 'idle' && <div className="absolute bottom-0 left-0 h-0.5 w-full animate-pulse bg-[#151515]" role="status" aria-label="Cargando página" />}
+            </div>
+        </header>
+    );
 }
