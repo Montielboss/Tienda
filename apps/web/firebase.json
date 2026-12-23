@@ -2,7 +2,8 @@
   "firestore": {
     "rules": "firestore.rules"
   },
-  "hosting": {
+  "hosting": [{
+    "site": "estamar",
     "public": "build/client",
     "ignore": [
       "firebase.json",
@@ -15,5 +16,23 @@
         "destination": "/index.html"
       }
     ]
-  }
+  }, {
+    "site": "estamaar",
+    "public": "build/client",
+    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+    "redirects": [{
+      "source": "**",
+      "destination": "https://estamar.web.app",
+      "type": 301
+    }]
+  }, {
+    "site": "impulso-market",
+    "public": "build/client",
+    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+    "redirects": [{
+      "source": "**",
+      "destination": "https://estamar.web.app",
+      "type": 301
+    }]
+  }]
 }
