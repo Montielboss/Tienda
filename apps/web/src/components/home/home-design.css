@@ -198,3 +198,35 @@
     inset: 0;
     background: linear-gradient(to bottom, rgba(255, 255, 255, .38), rgba(255, 255, 255, .46) 58%, #fff);
 }
+.home-page .home-hero-photo {
+    background: linear-gradient(145deg, #e8d6c3, #d5cfc7 48%, #f5f2ed);
+}
+
+.home-page .home-hero-photo:empty {
+    aspect-ratio: 1.32;
+}
+
+@media (min-width: 768px) {
+    .home-page .home-hero-photo:empty {
+        aspect-ratio: 2.7;
+    }
+}
+
+.home-page .home-hero-photo.is-loading {
+    position: relative;
+    aspect-ratio: 1.32;
+}
+
+.home-page .home-hero-photo.is-loading img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    visibility: hidden;
+}
+
+@media (min-width: 768px) {
+    .home-page .home-hero-photo.is-loading {
+        aspect-ratio: 2.7;
+    }
+}

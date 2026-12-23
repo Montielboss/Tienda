@@ -1,7 +1,6 @@
-import type { CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { Link } from 'react-router';
 import { ArrowUpRight } from 'lucide-react';
-import { HERO_IMAGE, HERO_SRCSET } from '@/constants/store';
 import { useStoreSettings } from '@/hooks/use-store-settings';
 import { StoreText } from '@/components/store-text';
 
@@ -13,19 +12,22 @@ function shippingMessage(freeShippingFrom: number | null, shippingCost: number |
 
 export function Hero() {
     const { settings } = useStoreSettings();
-    const cover = settings.store.coverUrl || HERO_IMAGE;
+    const cover = settings.store.coverUrl;
+    const [loadedCover, setLoadedCover] = useState('');
+    const [failedCover, setFailedCover] = useState('');
 
     return (
         <section className="home-hero relative w-full overflow-hidden">
-            <div className="home-hero-photo w-full">
-                <img
+            <div className={`home-hero-photo w-full ${cover && failedCover !== cover && loadedCover !== cover ? 'is-loading' : ''}`}>
+                {cover && failedCover !== cover && <img
+                    key={cover}
                     src={cover}
-                    srcSet={cover === HERO_IMAGE ? HERO_SRCSET : undefined}
-                    sizes="100vw"
+                    onLoad={() => setLoadedCover(cover)}
+                    onError={() => { setFailedCover(cover); setLoadedCover(''); }}
                     alt={`Portada de ${settings.store.name}`}
                     fetchPriority="high"
                     className="block h-[270px] w-full object-cover sm:h-[360px] lg:h-[430px]"
-                />
+                />}
             </div>
 
             <div className="home-hero-copy relative overflow-hidden bg-gradient-to-b from-[#EFEBE2] via-[#E9E5DB] to-white">
@@ -44,7 +46,7 @@ export function Hero() {
                     </p>
                     <h1
                         className="home-products-title text-4xl font-black leading-none tracking-tight text-[#151515] md:text-6xl"
-                        style={{ '--home-cover-image': `url(${JSON.stringify(cover)})` } as CSSProperties}
+                        style={{ '--home-cover-image': loadedCover === cover && cover ? `url(${JSON.stringify(cover)})` : 'none' } as CSSProperties}
                     >
                         Productos
                     </h1>

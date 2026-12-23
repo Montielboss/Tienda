@@ -2,14 +2,13 @@ import type { Route } from './+types/home';
 import { seo } from '@/lib/seo';
 import { PAGE_SEO, storeSchema } from '@/lib/seo-shared.mjs';
 import { getProducts, EcommerceApiError } from '@/api/ecommerce-api';
-import { HERO_IMAGE } from '@/constants/store';
 import { Hero } from '@/components/home/hero';
 import { ProductCategoryRows } from '@/components/home/product-category-rows';
 import { ComingSoon } from '@/components/home/coming-soon';
 import { ShoppingGuide } from '@/components/home/shopping-guide';
 import '@/components/home/home-design.css';
 export function meta({ matches, location }: Route.MetaArgs) {
-    return seo({ matches, location }, { ...PAGE_SEO['/'], image: HERO_IMAGE, jsonLd: storeSchema() });
+    return seo({ matches, location }, { ...PAGE_SEO['/'], jsonLd: storeSchema() });
 }
 export async function clientLoader() {
     try { const { products } = await getProducts({ sort_by: 'order', order: 'ASC', exclude_types: 'subscription' }); return { products, unavailable: false }; }

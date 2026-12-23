@@ -1,5 +1,4 @@
 export const SITE_URL = 'https://estamar.web.app';
-export const SOCIAL_IMAGE = 'https://images.hostinger.com/f91a4c8b-1e37-49ae-9f4a-7ee50f10e0ee/664d0488-b384-4e83-9be4-e0b345571a4f.png';
 export const BRAND = 'ESTAMAR';
 export const PAGE_SEO = {
     '/': { title: 'ESTAMAR | Ropa, tecnología y accesorios', description: 'Conoce ESTAMAR. Explora ropa, proteínas, tecnología y accesorios, y realiza tu pedido por WhatsApp.' },
@@ -34,8 +33,8 @@ export function categorySeo(category) {
         path: '/categorias/' + categorySlug(category),
     };
 }
-export function storeSchema() {
-    return { '@context': 'https://schema.org', '@type': 'Store', name: BRAND, url: SITE_URL + '/', image: SOCIAL_IMAGE };
+export function storeSchema(image) {
+    return { '@context': 'https://schema.org', '@type': 'Store', name: BRAND, url: SITE_URL + '/', ...(image ? { image: absoluteUrl(image) } : {}) };
 }
 export function productSeo(product) {
     const currency = /^[A-Z]{3}$/.test(product.currency || '') ? product.currency : 'MXN';
@@ -56,7 +55,7 @@ export function productSeo(product) {
 }
 export function seoEntries(options) {
     const url = absoluteUrl(options.path || '/');
-    const image = absoluteUrl(options.image || SOCIAL_IMAGE);
+    const image = options.image ? absoluteUrl(options.image) : undefined;
     const description = options.description || PAGE_SEO['/'].description;
     const schemas = options.jsonLd ? (Array.isArray(options.jsonLd) ? options.jsonLd : [options.jsonLd]) : [];
     return [
@@ -68,11 +67,11 @@ export function seoEntries(options) {
         { property: 'og:title', content: options.title },
         { property: 'og:description', content: description },
         { property: 'og:url', content: url },
-        { property: 'og:image', content: image },
+        ...(image ? [{ property: 'og:image', content: image }] : []),
         { name: 'twitter:card', content: 'summary_large_image' },
         { name: 'twitter:title', content: options.title },
         { name: 'twitter:description', content: description },
-        { name: 'twitter:image', content: image },
+        ...(image ? [{ name: 'twitter:image', content: image }] : []),
         ...(options.noindex ? [{ name: 'robots', content: 'noindex, nofollow' }] : []),
         ...schemas.map(schema => ({ 'script:ld+json': schema })),
     ];

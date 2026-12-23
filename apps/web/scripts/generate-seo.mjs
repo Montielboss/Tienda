@@ -2,7 +2,7 @@ import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { initializeApp, deleteApp } from 'firebase/app';
 import { getFirestore, collection, doc, getDoc, getDocs, terminate } from 'firebase/firestore';
-import { SITE_URL, PAGE_SEO, PRIVATE_SEO, SOCIAL_IMAGE, absoluteUrl, categorySeo, productSeo, seoEntries, storeSchema, categorySlug } from '../src/lib/seo-shared.mjs';
+import { SITE_URL, PAGE_SEO, PRIVATE_SEO, absoluteUrl, categorySeo, productSeo, seoEntries, storeSchema, categorySlug } from '../src/lib/seo-shared.mjs';
 
 const output = resolve('build/client');
 const project = JSON.parse(await readFile('.firebaserc', 'utf8')).projects.default;
@@ -56,8 +56,10 @@ try {
     const [productsSnapshot, settingsSnapshot] = await Promise.all([
         getDocs(collection(db, 'products')), getDoc(doc(db, 'settings', 'store-config')),
     ]);
+    const configuredCover = text(settingsSnapshot.data()?.store?.coverUrl);
+    const cover = /^https?:\/\//i.test(configuredCover) ? configuredCover : undefined;
     const showOutOfStock = settingsSnapshot.data()?.catalog?.showOutOfStock === true;
-    const pages = new Map(Object.entries({ ...PAGE_SEO, ...PRIVATE_SEO }).map(([path, options]) => [path, { ...options, path, ...(path === '/' ? { jsonLd: storeSchema() } : {}) }]));
+    const pages = new Map(Object.entries({ ...PAGE_SEO, ...PRIVATE_SEO }).map(([path, options]) => [path, { ...options, path, ...(path === '/' ? { jsonLd: storeSchema(cover) } : {}) }]));
     const categories = new Set(baseCategories);
     for (const snapshot of productsSnapshot.docs) {
         const raw = snapshot.data();
@@ -76,7 +78,7 @@ try {
     }
     const shell = await readFile(join(output, 'index.html'), 'utf8');
     for (const [path, options] of pages) {
-        const html = shell.replace('</head>', headTags({ ...options, path, image: options.image || SOCIAL_IMAGE }) + '</head>');
+        const html = shell.replace('</head>', headTags({ ...options, path, image: options.image || cover }) + '</head>');
         const directory = path === '/' ? output : join(output, path.slice(1));
         await mkdir(directory, { recursive: true });
         await writeFile(join(directory, 'index.html'), html);
